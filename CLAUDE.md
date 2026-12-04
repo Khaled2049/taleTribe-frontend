@@ -305,6 +305,20 @@ account by name (`firebase_functions_service_account` in each repo).
   checklist. The draft stays in chat. "Add as plot event" sends an ordinary
   message outside plan mode, so the plot event goes through the usual
   story-change approval.
+  **Checkpoints and rewind.** After an approved editor edit or story change
+  saves, the card posts a checkpoint to story-data
+  (`/assistant-threads/{id}/checkpoints`): each record it wrote, as it was
+  before (whole chapter HTML for an edit, null for a create) and its revision
+  after. `storyChangeApply`'s `record` option and the editor bridge's capture
+  callback supply them. The Rewind action on an assistant message
+  (`RewindControl.tsx`) undoes that turn and every later one, newest first,
+  in `checkpointRewind.ts`: each record is re-read and restored only if it is
+  still at the recorded revision, otherwise reported as a conflict, because
+  the worldbuilding repo's `rev()` would otherwise send a newer revision it
+  saw this session. An open chapter is restored through the editor. "Take
+  this turn back" also truncates the thread from the writer's message and
+  puts it back in the composer. Voice-profile changes are not checkpointed;
+  the Voice page has its own undo.
   **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
   is a private list of short facts and rules in story-data
   (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The

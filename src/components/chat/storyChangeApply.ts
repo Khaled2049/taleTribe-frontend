@@ -5,6 +5,7 @@ import type {
 } from "@novelsync/assistant-contracts";
 import {
   StoryDataConflictError,
+  type CheckpointItem,
   type Character,
   type Place,
   type PlotEvent,
@@ -40,6 +41,8 @@ export interface ApplyOptions {
   hasUnsavedEdit?: (eventId: string) => boolean;
   /** Where memory changes are saved; a memory change fails without it. */
   memory?: Pick<typeof storyMemoryRepo, "get" | "save">;
+  /** Receives what each saved change wrote, for the turn's checkpoint. */
+  record?: (item: CheckpointItem) => void;
 }
 
 export type StorySnapshot = {
@@ -106,7 +109,9 @@ export function isStale(
 
 class StaleChange extends Error {}
 
-type Saved = { id: string };
+type Saved = { id: string; revision?: number };
+
+type Recorded = Pick<CheckpointItem, "kind" | "plotLineId">;
 
 /** Create the row, or update the target if it is still at its drafted revision. */
 async function save<T extends { id: string; name: string; revision?: number }>(
@@ -114,6 +119,8 @@ async function save<T extends { id: string; name: string; revision?: number }>(
   rows: T[],
   create: (name: string) => Promise<Saved>,
   update: (current: T) => Promise<Saved>,
+  recorded: Recorded,
+  record: ApplyOptions["record"],
 ): Promise<string> {
   if (isCreate(change)) {
     const name = change.fields.name ?? change.label;
@@ -123,13 +130,34 @@ async function save<T extends { id: string; name: string; revision?: number }>(
     const existing = rows.find(
       (row) => row.name.trim().toLowerCase() === wanted,
     );
-    return existing ? existing.id : (await create(name)).id;
+    if (existing) return existing.id;
+    const created = await create(name);
+    if (created.revision)
+      record?.({
+        ...recorded,
+        op: "create",
+        entityId: created.id,
+        label: name,
+        before: null,
+        afterRevision: created.revision,
+      });
+    return created.id;
   }
   const current = rows.find((row) => row.id === change.entityId);
   if (!current || current.revision !== change.baseRevision) {
     throw new StaleChange();
   }
-  return (await update(current)).id;
+  const updated = await update(current);
+  if (updated.revision)
+    record?.({
+      ...recorded,
+      op: "update",
+      entityId: current.id,
+      label: current.name,
+      before: { ...current } as Record<string, unknown>,
+      afterRevision: updated.revision,
+    });
+  return updated.id;
 }
 
 // Memory is one document: re-read it, check the entry's own revision, then
@@ -144,6 +172,7 @@ async function applyMemory(
   const { text, section } = change.fields;
   let entries: StoryMemoryEntry[];
   let id: string;
+  let before: StoryMemoryEntry | null = null;
   if (isCreate(change)) {
     const wanted = (text ?? "").trim().toLowerCase();
     // A match is this create landing earlier (a reload before its acknowledgement).
@@ -168,6 +197,7 @@ async function applyMemory(
     if (!target || target.revision !== change.baseRevision)
       throw new StaleChange();
     id = target.id;
+    before = target;
     entries = current.entries.map((entry) =>
       entry.id === id
         ? {
@@ -178,7 +208,17 @@ async function applyMemory(
         : entry,
     );
   }
-  await options.memory.save(storyId, current.revision, entries);
+  const saved = await options.memory.save(storyId, current.revision, entries);
+  const entry = saved.entries.find((candidate) => candidate.id === id);
+  if (entry?.revision)
+    options.record?.({
+      kind: "memory",
+      op: before ? "update" : "create",
+      entityId: id,
+      label: entry.text.slice(0, 80),
+      before: before ? { ...before } : null,
+      afterRevision: entry.revision,
+    });
   return id;
 }
 
@@ -207,6 +247,8 @@ async function applyOne(
             userId: "",
           } as Omit<Character, "id" | "revision">),
         (current) => repo.updateCharacter(storyId, { ...current, ...fields }),
+        { kind: "character" },
+        options.record,
       );
     case "place":
       return save(
@@ -218,6 +260,8 @@ async function applyOne(
             "id" | "revision"
           >),
         (current) => repo.updatePlace(storyId, { ...current, ...fields }),
+        { kind: "place" },
+        options.record,
       );
     case "plot":
       return save(
@@ -230,6 +274,8 @@ async function applyOne(
             name: fields.name ?? current.name,
             description: fields.description ?? current.description,
           }),
+        { kind: "plot" },
+        options.record,
       );
     case "event": {
       // The writer's queued edit would 409 behind this save, or this one would
@@ -260,6 +306,8 @@ async function applyOne(
             ...eventFields,
             ...eventLinks(change),
           }),
+        { kind: "event", plotLineId: line.id },
+        options.record,
       );
     }
   }

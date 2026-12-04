@@ -51,6 +51,11 @@ export {
   type AssistantMessageStatus,
   type AssistantThread,
   type AssistantThreadPage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type CheckpointKind,
+  type RewindResult,
+  type RewindStatus,
 } from "./repos/AssistantThreadRepo.js";
 export {
   PEOPLE_PAGE_SIZE,

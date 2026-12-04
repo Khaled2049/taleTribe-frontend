@@ -56,6 +56,17 @@ function repository(
       id: threadId,
       title: `Thread ${threadId}`,
     })),
+    listCheckpoints: vi.fn(async () => []),
+    createCheckpoint: vi.fn(async (_storyId, threadId, input) => ({
+      id: "checkpoint-1",
+      threadId,
+      createdAt: date.toISOString(),
+      ...input,
+    })),
+    markRewound: vi.fn(async () => {
+      throw new Error("not used");
+    }),
+    truncateThread: vi.fn(async () => ({ ...thread, revision: 2 })),
     ...overrides,
   };
 }
@@ -377,6 +388,9 @@ describe("conversationKey", () => {
   it("distinguishes every target, so switching remounts the runtime", () => {
     expect(conversationKey({ mode: "latest" })).toBe("latest");
     expect(conversationKey({ mode: "thread", threadId: "a" })).toBe("thread:a");
+    expect(
+      conversationKey({ mode: "thread", threadId: "a", reload: 2 }),
+    ).not.toBe(conversationKey({ mode: "thread", threadId: "a" }));
     expect(conversationKey({ mode: "thread", threadId: "b" })).not.toBe(
       conversationKey({ mode: "thread", threadId: "a" }),
     );

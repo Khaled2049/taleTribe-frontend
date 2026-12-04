@@ -69,7 +69,14 @@ import {
   type ModelChoices,
 } from "./assistantModels";
 import { useModelChoices } from "./useModelChoices";
-import { storyMemoryRepo } from "@novelsync/story-data-client";
+import {
+  storyMemoryRepo,
+  storyWorkspaceRepo,
+  storyWorldbuildingRepo,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type Story,
+} from "@novelsync/story-data-client";
 import { memoryQueryKey, rememberNote } from "@/lib/storyMemory";
 import {
   pendingAssistantPrompt,
@@ -77,6 +84,13 @@ import {
   takeAssistantPrompt,
 } from "./assistantPrompt";
 import { SpecialistViewCard } from "./SpecialistViewCard";
+import { RewindControl, type RewindRequest } from "./RewindControl";
+import {
+  checkpointsFrom,
+  rewindCheckpoints,
+  rewindSummary,
+} from "./checkpointRewind";
+import { openAssistantWith } from "./assistantPrompt";
 import {
   DraftPlanBeatPart,
   DraftScenePlanCard,
@@ -165,6 +179,14 @@ const AssistantPanelContext = createContext<{
   composerAutoFocus: boolean;
   model: ModelControl;
   plan: PlanControl;
+  checkpoints: AssistantCheckpoint[];
+  /** Saves what an approved change wrote, against the message that proposed it. */
+  recordCheckpoint: (
+    messageKey: string,
+    approvalId: string,
+    items: CheckpointItem[],
+  ) => void;
+  rewind: (request: RewindRequest) => Promise<void>;
 } | null>(null);
 
 type PlanControl = {
@@ -450,6 +472,7 @@ function ApplyEditorEditCard({
   const activeChapterId = useEditorBridgeChapterId();
   const { isOnline } = useNetworkStatus();
   const messageContent = useAuiState((state) => state.message.content);
+  const messageKey = useAuiState((state) => state.message.id);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
   const approvalId = approval?.id;
@@ -504,7 +527,27 @@ function ApplyEditorEditCard({
   const apply = useCallback(async () => {
     if (!context || !bridge || !approvalId || !proposal || !canApply) return;
     if (!context.actionLedger.beginApply(approvalId)) return;
-    const result = await bridge.applyProposal(proposal);
+    let before: { html: string; title: string } | null = null;
+    const result = await bridge.applyProposal(proposal, (captured) => {
+      before = captured;
+    });
+    const captured = before as { html: string; title: string } | null;
+    if (
+      captured &&
+      result.status === "saved" &&
+      result.persistedRevision != null
+    ) {
+      context.recordCheckpoint(messageKey, approvalId, [
+        {
+          kind: "chapter",
+          op: "update",
+          entityId: result.chapterId,
+          label: captured.title || "Chapter",
+          before: { html: captured.html },
+          afterRevision: result.persistedRevision,
+        },
+      ]);
+    }
     context.actionLedger.resolve(approvalId, {
       decision: result.status === "saved" ? "applied" : "apply_failed",
       result,
@@ -519,7 +562,15 @@ function ApplyEditorEditCard({
           : "The assistant could not record the save result.",
       );
     }
-  }, [approvalId, bridge, canApply, context, proposal, respondToApproval]);
+  }, [
+    approvalId,
+    bridge,
+    canApply,
+    context,
+    messageKey,
+    proposal,
+    respondToApproval,
+  ]);
 
   const reject = useCallback(() => {
     void resolveDecision("rejected");
@@ -770,6 +821,7 @@ function ApplyStoryChangesPart(props: ToolCallMessagePartProps) {
       {...props}
       storyId={context?.storyId}
       ledger={context?.actionLedger}
+      recordCheckpoint={context?.recordCheckpoint}
     />
   );
 }
@@ -1053,6 +1105,7 @@ function AssistantMessage() {
       : null,
   );
   const isAssistant = role === "assistant";
+  const panel = useContext(AssistantPanelContext);
   return (
     <MessagePrimitive.Root
       className={`group mx-auto w-full max-w-2xl px-4 py-3 ${isAssistant ? "" : "flex justify-end"}`}
@@ -1126,6 +1179,12 @@ function AssistantMessage() {
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </ActionBarPrimitive.Reload>
+            {panel && (
+              <RewindControl
+                checkpoints={panel.checkpoints}
+                rewind={panel.rewind}
+              />
+            )}
           </ActionBarPrimitive.Root>
         )}
       </div>
@@ -1435,6 +1494,7 @@ function AssistantConversation({
   const planRef = useRef(false);
   planRef.current = planMode;
   const skipPlanRef = useRef(false);
+  const [checkpoints, setCheckpoints] = useState<AssistantCheckpoint[]>([]);
 
   const togglePlan = useCallback(() => {
     const next = !planRef.current;
@@ -1513,6 +1573,10 @@ function AssistantConversation({
         if (thread) {
           setStoredModel(thread.model ?? null);
           setPlanMode(Boolean(thread.planMode));
+          void threadSession
+            .checkpoints()
+            .then((list) => live && setCheckpoints(list))
+            .catch(() => undefined);
         } else {
           // A new conversation starts on the writer's last choice.
           const last = readLastModel(window.localStorage);
@@ -1658,6 +1722,77 @@ function AssistantConversation({
     }),
     [choices, effective.id, effective.stale, pickerOpen, selectModel],
   );
+  const recordCheckpoint = useCallback(
+    (messageKey: string, approvalId: string, items: CheckpointItem[]) => {
+      if (items.length === 0) return;
+      threadSession
+        .recordCheckpoint({ messageKey, approvalId, items })
+        .then((saved) =>
+          setCheckpoints((current) => [
+            ...current.filter((c) => c.id !== saved.id),
+            saved,
+          ]),
+        )
+        .catch(() => {
+          toast.error(
+            "The change was saved, but it can’t be rewound from the chat.",
+          );
+        });
+    },
+    [threadSession],
+  );
+
+  const rewind = useCallback(
+    async ({ messageKey, messageKeys, retry }: RewindRequest) => {
+      const targets = checkpointsFrom(checkpoints, messageKeys, messageKey);
+      try {
+        const outcomes = await rewindCheckpoints(
+          storyId,
+          targets,
+          {
+            world: storyWorldbuildingRepo,
+            memory: storyMemoryRepo,
+            chapters: {
+              restoreOpen: async (chapterId, html, afterRevision) =>
+                editorBridge
+                  ? editorBridge.restoreChapter(chapterId, html, afterRevision)
+                  : "not_open",
+              read: (chapterId) =>
+                storyWorkspaceRepo.getChapter(storyId, chapterId),
+              write: async (chapter, html) => {
+                // Only the story id and owner stamp are read from the story.
+                const story = { id: storyId, userId: chapter.userId } as Story;
+                await storyWorkspaceRepo.updateChapter(
+                  story,
+                  chapter,
+                  chapter.title,
+                  html,
+                );
+              },
+            },
+          },
+          (checkpoint, results) =>
+            threadSession.markRewound(checkpoint, results),
+        );
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey.includes(storyId),
+        });
+        toast(rewindSummary(outcomes));
+        if (retry) {
+          const thread = await threadSession.truncateFrom(retry.messageKey);
+          openAssistantWith({ storyId, prompt: retry.text });
+          onSelect({ mode: "thread", threadId: thread.id, reload: Date.now() });
+          return;
+        }
+        setCheckpoints(await threadSession.checkpoints());
+      } catch {
+        toast.error("The rewind did not finish. Reload and check your story.");
+        setCheckpoints(await threadSession.checkpoints().catch(() => []));
+      }
+    },
+    [checkpoints, editorBridge, onSelect, queryClient, storyId, threadSession],
+  );
+
   const planControl = useMemo<PlanControl>(
     () => ({
       on: planMode,
@@ -1676,13 +1811,19 @@ function AssistantConversation({
       composerAutoFocus,
       model: modelControl,
       plan: planControl,
+      checkpoints,
+      recordCheckpoint,
+      rewind,
     }),
     [
       actionLedger,
+      checkpoints,
       composerAutoFocus,
       modelControl,
       navigateTo,
       planControl,
+      recordCheckpoint,
+      rewind,
       storyId,
     ],
   );

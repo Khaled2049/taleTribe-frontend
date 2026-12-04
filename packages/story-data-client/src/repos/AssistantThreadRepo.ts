@@ -18,6 +18,39 @@ export interface AssistantThread {
   updatedAt: Date;
 }
 
+export type CheckpointKind =
+  "chapter" | "character" | "place" | "plot" | "event" | "memory";
+
+/** One record an approved assistant change wrote; `before` is null for a create. */
+export interface CheckpointItem {
+  kind: CheckpointKind;
+  op: "create" | "update";
+  entityId: string;
+  plotLineId?: string;
+  label: string;
+  before: Record<string, unknown> | null;
+  afterRevision: number;
+}
+
+export type RewindStatus = "restored" | "conflict" | "failed" | "gone";
+
+export interface RewindResult {
+  index: number;
+  status: RewindStatus;
+}
+
+export interface AssistantCheckpoint {
+  id: string;
+  threadId: string;
+  /** The assistant message's idempotency key, i.e. assistant-ui's message id. */
+  messageKey: string;
+  approvalId: string;
+  items: CheckpointItem[];
+  createdAt: string;
+  rewoundAt?: string;
+  rewindResults?: RewindResult[];
+}
+
 export interface AssistantMessage {
   id: string;
   threadId: string;
@@ -242,6 +275,69 @@ export class AssistantThreadRepo {
           revision,
           auth: "required",
           label: "Assistant messages request",
+        },
+      ),
+    );
+  }
+
+  async listCheckpoints(
+    storyId: string,
+    threadId: string,
+  ): Promise<AssistantCheckpoint[]> {
+    return request<AssistantCheckpoint[]>(
+      `${this.base(storyId)}/${threadId}/checkpoints`,
+      { auth: "required", label: "Assistant checkpoints request" },
+    );
+  }
+
+  /** Idempotent per approval, so a retried record is safe. */
+  async createCheckpoint(
+    storyId: string,
+    threadId: string,
+    input: { messageKey: string; approvalId: string; items: CheckpointItem[] },
+  ): Promise<AssistantCheckpoint> {
+    return request<AssistantCheckpoint>(
+      `${this.base(storyId)}/${threadId}/checkpoints`,
+      {
+        method: "POST",
+        body: input,
+        auth: "required",
+        label: "Assistant checkpoints request",
+      },
+    );
+  }
+
+  async markRewound(
+    storyId: string,
+    threadId: string,
+    checkpointId: string,
+    results: RewindResult[],
+  ): Promise<AssistantCheckpoint> {
+    return request<AssistantCheckpoint>(
+      `${this.base(storyId)}/${threadId}/checkpoints/${checkpointId}/rewind`,
+      {
+        method: "POST",
+        body: { results },
+        auth: "required",
+        label: "Assistant checkpoints request",
+      },
+    );
+  }
+
+  /** Deletes the message with this key and every later one. */
+  async truncateThread(
+    storyId: string,
+    threadId: string,
+    fromMessageKey: string,
+  ): Promise<AssistantThread> {
+    return this.thread(
+      await request<ApiAssistantThread>(
+        `${this.base(storyId)}/${threadId}/truncate`,
+        {
+          method: "POST",
+          body: { fromMessageKey },
+          auth: "required",
+          label: "Assistant thread request",
         },
       ),
     );

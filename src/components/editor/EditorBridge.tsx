@@ -257,8 +257,31 @@ export class EditorBridgeStore {
     return { ok: true };
   }
 
+  /** Put the open chapter back, only if it is still at `afterRevision` with nothing unsaved. */
+  async restoreChapter(
+    chapterId: string,
+    html: string,
+    afterRevision: number,
+  ): Promise<ChapterRestore> {
+    const active = this.active;
+    if (!active || active.storyId !== this.storyId) return "not_open";
+    if (active.chapterId !== chapterId) return "not_open";
+    if (sessionDirty(active) || sessionRevision(active) !== afterRevision)
+      return "conflict";
+    active.editor.commands.setContent(html, { emitUpdate: true });
+    try {
+      const revision = await active.flushAndWait();
+      if (this.active === active) markSaved(active, revision);
+      return "restored";
+    } catch (error) {
+      return error instanceof StoryDataConflictError ? "conflict" : "failed";
+    }
+  }
+
   async applyProposal(
     proposal: ProposeEditorEditArgs,
+    /** Receives the chapter as it was, for the turn's checkpoint. */
+    capture?: (before: { html: string; title: string }) => void,
   ): Promise<EditorApplyResult> {
     const active = this.active;
     const check = this.inspectProposal(proposal);
@@ -282,6 +305,10 @@ export class EditorBridgeStore {
       };
     }
     const before = active.editor.state.doc;
+    capture?.({
+      html: active.editor.getHTML(),
+      title: active.getChapterTitle(),
+    });
     const transaction = active.editor.state.tr
       .insertText(operation.replacementText ?? "", operation.from, operation.to)
       .setMeta("assistant-approved-edit", true)
@@ -318,6 +345,8 @@ export class EditorBridgeStore {
     }
   }
 }
+
+export type ChapterRestore = "restored" | "conflict" | "failed" | "not_open";
 
 const EditorBridgeContext = createContext<EditorBridgeStore | null>(null);
 

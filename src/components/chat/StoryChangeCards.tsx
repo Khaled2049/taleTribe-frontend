@@ -21,6 +21,7 @@ import {
 import {
   storyMemoryRepo,
   storyWorldbuildingRepo,
+  type CheckpointItem,
   type StoryMemorySection,
 } from "@novelsync/story-data-client";
 import { MEMORY_SECTION_LABELS, memoryQueryKey } from "@/lib/storyMemory";
@@ -265,15 +266,22 @@ export function ApplyStoryChangesCard({
   respondToApproval,
   storyId,
   ledger,
+  recordCheckpoint,
 }: ToolCallMessagePartProps & {
   storyId: string | undefined;
   ledger: EditorActionLedger | undefined;
+  recordCheckpoint?: (
+    messageKey: string,
+    approvalId: string,
+    items: CheckpointItem[],
+  ) => void;
 }) {
   const queryClient = useQueryClient();
   const { isOnline } = useNetworkStatus();
   const { user } = useAuthContext();
   const messageContent = useAuiState((state) => state.message.content);
   const isLastMessage = useAuiState((state) => state.message.isLast);
+  const messageKey = useAuiState((state) => state.message.id);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
   const approvalId = approval?.id;
@@ -375,6 +383,7 @@ export function ApplyStoryChangesCard({
     if (!storyId || !ledger || !approvalId || !proposal || !canApply) return;
     if (!ledger.beginApply(approvalId)) return;
     const queue = eventSaveQueueFor(queryClient, storyId);
+    const written: CheckpointItem[] = [];
     const results = await applyStoryChanges(
       storyId,
       proposal,
@@ -382,8 +391,11 @@ export function ApplyStoryChangesCard({
       {
         hasUnsavedEdit: (eventId) => queue.local(eventId) !== null,
         memory: storyMemoryRepo,
+        record: (item) => written.push(item),
       },
     );
+    // Even a partial apply is recorded, so what did land can be rewound.
+    recordCheckpoint?.(messageKey, approvalId, written);
     refresh();
     const saved = allApplied(results);
     ledger.resolve(approvalId, {
@@ -404,8 +416,10 @@ export function ApplyStoryChangesCard({
     approvalId,
     canApply,
     ledger,
+    messageKey,
     proposal,
     queryClient,
+    recordCheckpoint,
     refresh,
     respondToApproval,
     storyId,

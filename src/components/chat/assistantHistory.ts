@@ -11,6 +11,9 @@ import {
   type AssistantThread,
   type AssistantThreadPage,
   type AssistantMessagePage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type RewindResult,
 } from "@novelsync/story-data-client";
 
 const STORAGE_VERSION = 1;
@@ -70,19 +73,40 @@ export type ThreadRepository = {
     },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
+  listCheckpoints(
+    storyId: string,
+    threadId: string,
+  ): Promise<AssistantCheckpoint[]>;
+  createCheckpoint(
+    storyId: string,
+    threadId: string,
+    input: { messageKey: string; approvalId: string; items: CheckpointItem[] },
+  ): Promise<AssistantCheckpoint>;
+  markRewound(
+    storyId: string,
+    threadId: string,
+    checkpointId: string,
+    results: RewindResult[],
+  ): Promise<AssistantCheckpoint>;
+  truncateThread(
+    storyId: string,
+    threadId: string,
+    fromMessageKey: string,
+  ): Promise<AssistantThread>;
 };
 
 export type ConversationTarget =
   | { mode: "latest" }
   | { mode: "new"; nonce: number }
-  | { mode: "thread"; threadId: string };
+  // `reload` remounts the same thread, e.g. after its tail was cut.
+  | { mode: "thread"; threadId: string; reload?: number };
 
 export function conversationKey(target: ConversationTarget): string {
   switch (target.mode) {
     case "new":
       return `new:${target.nonce}`;
     case "thread":
-      return `thread:${target.threadId}`;
+      return `thread:${target.threadId}${target.reload ? `:${target.reload}` : ""}`;
     default:
       return "latest";
   }
@@ -339,6 +363,46 @@ export class AssistantThreadSession {
     });
     this.thread = updated;
     this.existing = Promise.resolve(updated);
+  }
+
+  async checkpoints(): Promise<AssistantCheckpoint[]> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) return [];
+    return this.repository.listCheckpoints(this.storyId, thread.id);
+  }
+
+  async recordCheckpoint(input: {
+    messageKey: string;
+    approvalId: string;
+    items: CheckpointItem[];
+  }): Promise<AssistantCheckpoint> {
+    const thread = await this.ensureThread();
+    return this.repository.createCheckpoint(this.storyId, thread.id, input);
+  }
+
+  async markRewound(
+    checkpoint: AssistantCheckpoint,
+    results: RewindResult[],
+  ): Promise<void> {
+    await this.repository.markRewound(
+      this.storyId,
+      checkpoint.threadId,
+      checkpoint.id,
+      results,
+    );
+  }
+
+  /** Delete the message with this key and everything after it. */
+  async truncateFrom(messageKey: string): Promise<AssistantThread> {
+    const thread = await this.ensureThread();
+    const updated = await this.repository.truncateThread(
+      this.storyId,
+      thread.id,
+      messageKey,
+    );
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+    return updated;
   }
 
   async threadId(): Promise<string> {
