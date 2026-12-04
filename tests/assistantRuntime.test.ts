@@ -282,6 +282,41 @@ describe("local /help command", () => {
     ]);
   });
 
+  it("sends /compact as a compact run and answers /clear locally", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      throw new Error("stop after the request");
+    }) as unknown as typeof fetch;
+    const onClearCommand = vi.fn(() => "Started a new conversation.");
+    const adapter = createAssistantAdapter({
+      storyId: "story-1",
+      activeRequest: { current: null },
+      actionLedger: new EditorActionLedger(),
+      editsEnabled: true,
+      onClearCommand,
+      takePlanMode: () => true,
+      transport: {
+        endpoint: "/assistant-run/assistantRun",
+        getIdToken: async () => "firebase-token",
+        fetcher,
+      },
+    });
+
+    const [cleared] = await runAdapter(adapter, " /Clear ");
+    expect(onClearCommand).toHaveBeenCalledOnce();
+    expect(cleared.content).toEqual([
+      expect.objectContaining({ text: "Started a new conversation." }),
+    ]);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    // Plan mode is on, but a compaction is never a plan.
+    await runAdapter(adapter, "/compact");
+    expect(bodies.map((body) => [body.mode, messageText(body)])).toEqual([
+      ["compact", "/compact"],
+    ]);
+  });
+
   it("answers /help without touching the network", async () => {
     const fetcher = vi.fn(async () => {
       throw new Error("the help command must not reach the server");

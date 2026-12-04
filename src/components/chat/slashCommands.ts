@@ -60,6 +60,15 @@ export function parseModeCommand(text: string): string | null {
   return match ? (match[1] ?? "").trim() : null;
 }
 
+export const COMPACT_COMMAND = "/compact";
+export const CLEAR_COMMAND = "/clear";
+
+/** Whether the text is exactly `/compact` or `/clear`, case aside. */
+export function parseSessionCommand(text: string): "compact" | "clear" | null {
+  const match = /^\/(compact|clear)$/i.exec(text.trim());
+  return match ? (match[1].toLowerCase() as "compact" | "clear") : null;
+}
+
 export const REMEMBER_COMMAND = "/remember";
 
 /** The note after `/remember`, `""` for the bare command, or null otherwise. */
@@ -83,6 +92,14 @@ export const SLASH_COMMANDS: readonly { usage: string; summary: string }[] = [
   {
     usage: `${MODE_COMMAND} [ask|auto|read]`,
     summary: "Choose whether I ask before changing your story.",
+  },
+  {
+    usage: COMPACT_COMMAND,
+    summary: "Fold this conversation so far into a summary, to free up room.",
+  },
+  {
+    usage: CLEAR_COMMAND,
+    summary: "Start a fresh conversation. Story memory carries over.",
   },
   {
     usage: `${REMEMBER_COMMAND} [section:] <note>`,

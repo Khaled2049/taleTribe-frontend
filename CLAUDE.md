@@ -328,6 +328,15 @@ account by name (`firebase_functions_service_account` in each repo).
   most 600 characters each way, in the open chapter, not released, bridge
   checks passing), then records its checkpoint as usual. Story changes and
   memory always ask.
+  **Context meter, `/compact`, `/clear`.** The composer shows how full the
+  context is: the newest reply's `usage.lastPromptTokens` (the last model
+  call's prompt, not the run's sum) against the selected model's
+  `contextWindow` from the catalog; at 70% it suggests `/compact`. `/compact`
+  sends `mode: "compact"`: the agent summarises the messages after the current
+  summary in one tool-free call and stores it on the thread in story-data
+  (`summary`, `summaryThrough`); later runs send the summary plus the turns
+  after it, and never replay `/compact` exchanges. `/clear` opens a new
+  conversation locally; story memory is per story, so it carries over.
   **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
   is a private list of short facts and rules in story-data
   (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The

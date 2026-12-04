@@ -14,6 +14,8 @@ export type PickableModel = {
   description?: string;
   /** Price relative to the platform default; null when the writer's own key pays. */
   relativeCost: number | null;
+  /** Input tokens the model accepts; null when the catalog doesn't say. */
+  contextWindow: number | null;
 };
 
 export type ModelChoices = {
@@ -80,6 +82,7 @@ export function modelChoices(
       tier: model.tier,
       description: model.description,
       relativeCost: null,
+      contextWindow: model.context_window ?? null,
     }));
     return {
       models: sortByTier(models),
@@ -106,6 +109,7 @@ export function modelChoices(
         relativeCost: reference
           ? blendedPrice(model.pricing) / reference
           : null,
+        contextWindow: model.context_window ?? null,
       });
     }
   }

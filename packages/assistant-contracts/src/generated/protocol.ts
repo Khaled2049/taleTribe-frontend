@@ -137,7 +137,7 @@ export namespace RunContract {
   export type Notes1 = (string | null)
   export type Chapter1 = string
   export type Feedback2 = (string | null)
-  export type Mode = (("room" | "plan") | null)
+  export type Mode = (("room" | "plan" | "compact") | null)
   export type Editmode = (("ask" | "auto" | "read_only") | null)
   export type Model = (string | null)
 

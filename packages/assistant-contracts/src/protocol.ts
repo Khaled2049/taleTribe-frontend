@@ -391,7 +391,7 @@ export const runRequestSchema = z
       .optional(),
     // Writers' Room: several specialists on purpose, each shown as a card.
     // "plan" outlines a scene for approval before anything is written.
-    mode: z.enum(["room", "plan"]).optional(),
+    mode: z.enum(["room", "plan", "compact"]).optional(),
     model: modelIdSchema.nullable().optional(),
     // Only "read_only" changes the run; "auto" is applied by the browser.
     editMode: z.enum(EDIT_MODES).optional(),
@@ -415,7 +415,7 @@ export type ScenePlan = z.infer<typeof scenePlanSchema>;
 export type PlanContinuation = z.infer<typeof planContinuationSchema>;
 export type AssistantContinuation =
   EditorContinuation | EntityContinuation | PlanContinuation;
-export type RunMode = "room" | "plan";
+export type RunMode = "room" | "plan" | "compact";
 export type UserMessage = RunContract.UserMessage;
 export type RunRequest = GeneratedRunRequest;
 

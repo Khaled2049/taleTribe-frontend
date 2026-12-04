@@ -25,6 +25,7 @@ import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
 import {
   parseModelCommand,
   parseModeCommand,
+  parseSessionCommand,
   parsePlanCommand,
   parseRememberCommand,
   parseRoomCommand,
@@ -145,6 +146,7 @@ export function createAssistantAdapter({
   onPlanCommand,
   takePlanMode,
   onModeCommand,
+  onClearCommand,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -163,6 +165,8 @@ export function createAssistantAdapter({
   takePlanMode?: () => boolean;
   /** Shows or sets the thread's edit mode for `/mode [name]`; returns the reply. */
   onModeCommand?: (name: string) => string;
+  /** Starts a new conversation for `/clear`; returns the reply left in this one. */
+  onClearCommand?: () => string;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -198,6 +202,12 @@ export function createAssistantAdapter({
         const modeName = continuation ? null : parseModeCommand(prompt);
         if (modeName !== null && onModeCommand) {
           yield buildLocalNotice(onModeCommand(modeName));
+          return;
+        }
+
+        const session = continuation ? null : parseSessionCommand(prompt);
+        if (session === "clear" && onClearCommand) {
+          yield buildLocalNotice(onClearCommand());
           return;
         }
 
@@ -237,6 +247,7 @@ export function createAssistantAdapter({
         const planned =
           !continuation &&
           !roomQuestion &&
+          session !== "compact" &&
           (planRequest !== null || (takePlanMode?.() ?? false));
 
         for await (const event of streamAssistantRun(
@@ -246,7 +257,13 @@ export function createAssistantAdapter({
           transport,
           {
             continuation,
-            mode: roomQuestion ? "room" : planned ? "plan" : undefined,
+            mode: roomQuestion
+              ? "room"
+              : planned
+                ? "plan"
+                : session === "compact"
+                  ? "compact"
+                  : undefined,
           },
         )) {
           state = applyEvent(state, event);

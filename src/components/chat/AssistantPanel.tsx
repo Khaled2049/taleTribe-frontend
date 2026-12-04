@@ -22,6 +22,7 @@ import {
   ExternalLink,
   FileSearch,
   Library,
+  Gauge,
   ListChecks,
   Lock,
   ShieldCheck,
@@ -93,6 +94,7 @@ import {
   editModeFromName,
   nextEditMode,
 } from "./editMode";
+import { contextReading, contextTitle, windowOf } from "./contextMeter";
 import { RewindControl, type RewindRequest } from "./RewindControl";
 import {
   checkpointsFrom,
@@ -1351,6 +1353,41 @@ function ModelStaleNotice({ model }: { model: ModelControl }) {
   );
 }
 
+function ContextMeter({ model }: { model: ModelControl }) {
+  // The newest assistant reply's last model call is the best measure of what
+  // the next run will send.
+  const lastPromptTokens = useAuiState((state) => {
+    for (let i = state.thread.messages.length - 1; i >= 0; i -= 1) {
+      const message = state.thread.messages[i];
+      if (message.role !== "assistant") continue;
+      const metadata = message.metadata.custom?.novelsync as
+        AssistantMessageMetadata | undefined;
+      const tokens = metadata?.usage?.lastPromptTokens;
+      if (tokens) return tokens;
+    }
+    return null;
+  });
+  const reading = contextReading(
+    lastPromptTokens,
+    windowOf(model.choices.models, model.selectedId ?? model.choices.defaultId),
+  );
+  if (!reading) return null;
+  return (
+    <span
+      data-cy="assistant-context-meter"
+      title={contextTitle(reading)}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 font-ui text-[11px] tabular-nums ${
+        reading.high
+          ? "text-amber-700 dark:text-amber-300"
+          : "text-ns-ink-muted"
+      }`}
+    >
+      <Gauge className="h-3 w-3" />
+      {reading.percent}%
+    </span>
+  );
+}
+
 function Composer() {
   const context = useContext(AssistantPanelContext);
   usePreparedPrompt(context?.storyId);
@@ -1416,6 +1453,7 @@ function Composer() {
                 {EDIT_MODE_LABEL[editMode.mode]}
               </button>
             )}
+            {model && <ContextMeter model={model} />}
             {model && (
               <AssistantModelPicker
                 choices={model.choices}
@@ -1717,6 +1755,11 @@ function AssistantConversation({
         onRememberCommand,
         onPlanCommand,
         onModeCommand,
+        onClearCommand: () => {
+          // After this reply is saved, so it lands in the old conversation.
+          window.setTimeout(() => onSelect({ mode: "new", nonce: Date.now() }));
+          return "Started a new conversation. This one stays in your history, and story memory carries over.";
+        },
         takePlanMode: () => {
           if (skipPlanRef.current) {
             skipPlanRef.current = false;
@@ -1758,6 +1801,7 @@ function AssistantConversation({
       onModeCommand,
       onModelCommand,
       onPlanCommand,
+      onSelect,
       onRememberCommand,
       queryClient,
       storyId,
