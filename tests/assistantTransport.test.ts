@@ -135,6 +135,26 @@ describe("assistant browser transport", () => {
     expect(bodies[1]).not.toHaveProperty("model");
   });
 
+  it("sends the thread's edit mode", async () => {
+    let body: Record<string, unknown> = {};
+    await collect(
+      streamAssistantRun("story-1", "Continue", new AbortController().signal, {
+        endpoint: "/assistant",
+        getIdToken: async () => "token",
+        getEditMode: () => "read_only",
+        fetcher: vi.fn(async (_url, init) => {
+          body = JSON.parse(String(init?.body));
+          return new Response(
+            streamOf(
+              'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
+            ),
+          );
+        }) as typeof fetch,
+      }),
+    );
+    expect(body.editMode).toBe("read_only");
+  });
+
   it("aborts while authentication is still resolving", async () => {
     const controller = new AbortController();
     const fetcher = vi.fn() as unknown as typeof fetch;

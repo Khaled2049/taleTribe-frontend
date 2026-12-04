@@ -38,6 +38,8 @@ type EditorSession = {
   chapterId: string;
   editor: Editor;
   getChapterTitle: () => string;
+  /** Whether readers can see the chapter, so the assistant never auto-saves into it. */
+  getReleased?: () => boolean;
   getPersistedRevision: () => number | undefined;
   getDirty: () => boolean;
   flushAndWait: () => Promise<number | undefined>;
@@ -206,6 +208,11 @@ export class EditorBridgeStore {
 
   getActiveChapterTitle(): string | null {
     return this.active?.getChapterTitle() ?? null;
+  }
+
+  /** Unknown counts as released, so auto-apply fails closed. */
+  isActiveChapterReleased(): boolean {
+    return this.active?.getReleased?.() ?? true;
   }
 
   async prepareSnapshot(): Promise<AssistantEditorContext | null> {

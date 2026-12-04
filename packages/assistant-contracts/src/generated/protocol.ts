@@ -138,6 +138,7 @@ export namespace RunContract {
   export type Chapter1 = string
   export type Feedback2 = (string | null)
   export type Mode = (("room" | "plan") | null)
+  export type Editmode = (("ask" | "auto" | "read_only") | null)
   export type Model = (string | null)
 
   /**
@@ -152,6 +153,7 @@ export namespace RunContract {
   editorContext?: (EditorContext | null)
   continuation?: Continuation
   mode?: Mode
+  editMode?: Editmode
   model?: Model
   }
   /**

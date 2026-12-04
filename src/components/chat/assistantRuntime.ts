@@ -24,6 +24,7 @@ import {
 import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
 import {
   parseModelCommand,
+  parseModeCommand,
   parsePlanCommand,
   parseRememberCommand,
   parseRoomCommand,
@@ -143,6 +144,7 @@ export function createAssistantAdapter({
   onRememberCommand,
   onPlanCommand,
   takePlanMode,
+  onModeCommand,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -159,6 +161,8 @@ export function createAssistantAdapter({
   onPlanCommand?: () => string;
   /** Whether this send runs in plan mode; read once per send. */
   takePlanMode?: () => boolean;
+  /** Shows or sets the thread's edit mode for `/mode [name]`; returns the reply. */
+  onModeCommand?: (name: string) => string;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -188,6 +192,12 @@ export function createAssistantAdapter({
         const modelName = continuation ? null : parseModelCommand(prompt);
         if (modelName !== null && onModelCommand) {
           yield buildLocalNotice(onModelCommand(modelName));
+          return;
+        }
+
+        const modeName = continuation ? null : parseModeCommand(prompt);
+        if (modeName !== null && onModeCommand) {
+          yield buildLocalNotice(onModeCommand(modeName));
           return;
         }
 

@@ -319,6 +319,15 @@ account by name (`firebase_functions_service_account` in each repo).
   this turn back" also truncates the thread from the writer's message and
   puts it back in the composer. Voice-profile changes are not checkpointed;
   the Voice page has its own undo.
+  **Edit modes** (the composer's mode chip or `/mode ask|auto|read`, stored
+  as the thread's `editMode` and sent on every run). *Read only* is enforced
+  by the agent, which withholds every proposal tool and the voice tool; a run
+  also refuses any tool call it did not offer. *Auto* is decided here, since
+  the browser is what writes: the editor card applies an edit without a click
+  only if `editMode.ts`'s `autoApplyEligible` allows it (one replacement of at
+  most 600 characters each way, in the open chapter, not released, bridge
+  checks passing), then records its checkpoint as usual. Story changes and
+  memory always ask.
   **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
   is a private list of short facts and rules in story-data
   (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The

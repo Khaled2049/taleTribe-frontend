@@ -6,6 +6,7 @@ import {
   type EditorContext,
   type AssistantContinuation,
   type RunMode,
+  type EditMode,
 } from "@novelsync/assistant-contracts";
 import {
   assistantFailureForResponse,
@@ -20,6 +21,8 @@ export type AssistantTransportDependencies = {
   getThreadId?: () => Promise<string>;
   /** The model for this run, "provider/model"; undefined for the default. */
   getModel?: () => string | undefined;
+  /** The thread's permission mode; undefined asks, as before. */
+  getEditMode?: () => EditMode | undefined;
   prepareEditorContext?: (
     mode: "send" | "continuation",
   ) => Promise<EditorContext | null>;
@@ -145,6 +148,7 @@ export async function* streamAssistantRun(
         continuation: options.continuation,
         mode: options.mode,
         model: dependencies.getModel?.(),
+        editMode: dependencies.getEditMode?.(),
       }),
     ),
     signal,

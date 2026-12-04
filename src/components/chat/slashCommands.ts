@@ -52,6 +52,14 @@ export function parsePlanCommand(text: string): string | null {
   return match ? (match[1] ?? "").trim() : null;
 }
 
+export const MODE_COMMAND = "/mode";
+
+/** The mode after `/mode`, `""` for the bare command, or null otherwise. */
+export function parseModeCommand(text: string): string | null {
+  const match = /^\/mode(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? (match[1] ?? "").trim() : null;
+}
+
 export const REMEMBER_COMMAND = "/remember";
 
 /** The note after `/remember`, `""` for the bare command, or null otherwise. */
@@ -71,6 +79,10 @@ export const SLASH_COMMANDS: readonly { usage: string; summary: string }[] = [
     usage: `${PLAN_COMMAND} [request]`,
     summary:
       "Turn plan mode on or off, or plan one scene before it is written.",
+  },
+  {
+    usage: `${MODE_COMMAND} [ask|auto|read]`,
+    summary: "Choose whether I ask before changing your story.",
   },
   {
     usage: `${REMEMBER_COMMAND} [section:] <note>`,

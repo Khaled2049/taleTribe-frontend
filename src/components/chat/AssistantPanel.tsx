@@ -23,6 +23,8 @@ import {
   FileSearch,
   Library,
   ListChecks,
+  Lock,
+  ShieldCheck,
   ListTree,
   LoaderCircle,
   MapPin,
@@ -84,6 +86,13 @@ import {
   takeAssistantPrompt,
 } from "./assistantPrompt";
 import { SpecialistViewCard } from "./SpecialistViewCard";
+import {
+  EDIT_MODE_LABEL,
+  EDIT_MODE_REPLY,
+  autoApplyEligible,
+  editModeFromName,
+  nextEditMode,
+} from "./editMode";
 import { RewindControl, type RewindRequest } from "./RewindControl";
 import {
   checkpointsFrom,
@@ -101,6 +110,7 @@ import { objectValue, proposalArgs } from "./toolParts";
 import {
   proposeEditorEditSchema,
   type Capability,
+  type EditMode,
   type ProposeEditorEditArgs,
 } from "@novelsync/assistant-contracts";
 import { AssistantMarkdown } from "@/components/chat/AssistantMarkdown";
@@ -179,6 +189,7 @@ const AssistantPanelContext = createContext<{
   composerAutoFocus: boolean;
   model: ModelControl;
   plan: PlanControl;
+  editMode: EditModeControl;
   checkpoints: AssistantCheckpoint[];
   /** Saves what an approved change wrote, against the message that proposed it. */
   recordCheckpoint: (
@@ -188,6 +199,8 @@ const AssistantPanelContext = createContext<{
   ) => void;
   rewind: (request: RewindRequest) => Promise<void>;
 } | null>(null);
+
+type EditModeControl = { mode: EditMode; cycle: () => void };
 
 type PlanControl = {
   on: boolean;
@@ -572,6 +585,26 @@ function ApplyEditorEditCard({
     respondToApproval,
   ]);
 
+  // Auto mode: a small edit in the open draft chapter saves itself. Only the
+  // newest message qualifies, so reopening an old thread never applies one.
+  const isLastMessage = useAuiState((state) => state.message.isLast);
+  const autoTried = useRef(false);
+  const [autoApplied, setAutoApplied] = useState(false);
+  const autoEligible =
+    context?.editMode.mode === "auto" &&
+    isLastMessage &&
+    autoApplyEligible(proposal, {
+      activeChapterId,
+      released: bridge?.isActiveChapterReleased() ?? true,
+      checkOk: proposalCheck.ok,
+    });
+  useEffect(() => {
+    if (!autoEligible || !canApply || autoTried.current) return;
+    autoTried.current = true;
+    setAutoApplied(true);
+    void apply();
+  }, [apply, autoEligible, canApply]);
+
   const reject = useCallback(() => {
     void resolveDecision("rejected");
   }, [resolveDecision]);
@@ -640,6 +673,37 @@ function ApplyEditorEditCard({
           : action.decision === "revision_requested"
             ? "Revision notes sent."
             : "Suggestion rejected. No text changed.";
+
+  if (
+    autoApplied &&
+    operation &&
+    (busy || (action.status === "resolved" && action.decision === "applied"))
+  ) {
+    return (
+      <div
+        className="my-3 flex items-start gap-2 rounded-ns border border-ns-border bg-ns-surface px-3 py-2"
+        data-cy="assistant-edit-auto"
+        role="status"
+      >
+        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ns-accent" />
+        <p className="min-w-0 flex-1 font-ui text-xs leading-5 text-ns-ink-secondary">
+          <span className="font-semibold text-ns-ink">
+            {busy ? "Saving automatically…" : "Saved automatically"}
+          </span>{" "}
+          · <span className="line-through">{operation.originalText}</span> →{" "}
+          <span className="text-ns-ink">
+            {operation.replacementText || "(deleted)"}
+          </span>
+        </p>
+        {!busy && context && (
+          <RewindControl
+            checkpoints={context.checkpoints}
+            rewind={context.rewind}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
@@ -1293,6 +1357,7 @@ function Composer() {
   const running = useAuiState((state) => state.thread.isRunning);
   const model = context?.model;
   const plan = context?.plan;
+  const editMode = context?.editMode;
   return (
     <>
       {model && <ModelStaleNotice model={model} />}
@@ -1328,6 +1393,27 @@ function Composer() {
               >
                 <ListChecks className="h-3 w-3" />
                 Plan
+              </button>
+            )}
+            {editMode && (
+              <button
+                type="button"
+                data-cy="assistant-edit-mode"
+                disabled={running}
+                onClick={editMode.cycle}
+                title={`${EDIT_MODE_REPLY[editMode.mode]} Click to change.`}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 font-ui text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                  editMode.mode === "ask"
+                    ? "border-ns-border text-ns-ink-secondary hover:bg-ns-surface-hover"
+                    : "border-ns-accent bg-ns-accent-subtle text-ns-accent"
+                }`}
+              >
+                {editMode.mode === "read_only" ? (
+                  <Lock className="h-3 w-3" />
+                ) : (
+                  <ShieldCheck className="h-3 w-3" />
+                )}
+                {EDIT_MODE_LABEL[editMode.mode]}
               </button>
             )}
             {model && (
@@ -1495,6 +1581,31 @@ function AssistantConversation({
   planRef.current = planMode;
   const skipPlanRef = useRef(false);
   const [checkpoints, setCheckpoints] = useState<AssistantCheckpoint[]>([]);
+  const [editMode, setEditModeState] = useState<EditMode>("ask");
+  const editModeRef = useRef<EditMode>("ask");
+  editModeRef.current = editMode;
+
+  const changeEditMode = useCallback(
+    (mode: EditMode) => {
+      editModeRef.current = mode;
+      setEditModeState(mode);
+      threadSession.setEditMode(mode).catch(() => {
+        toast.error("Couldn’t save the edit mode for this conversation.");
+      });
+    },
+    [threadSession],
+  );
+  const onModeCommand = useCallback(
+    (name: string): string => {
+      if (!name)
+        return `Edit mode: ${EDIT_MODE_LABEL[editModeRef.current]}. ${EDIT_MODE_REPLY[editModeRef.current]} Use /mode ask, /mode auto or /mode read to change it.`;
+      const mode = editModeFromName(name);
+      if (!mode) return "Use /mode ask, /mode auto or /mode read.";
+      changeEditMode(mode);
+      return `Edit mode: ${EDIT_MODE_LABEL[mode]}. ${EDIT_MODE_REPLY[mode]}`;
+    },
+    [changeEditMode],
+  );
 
   const togglePlan = useCallback(() => {
     const next = !planRef.current;
@@ -1573,6 +1684,7 @@ function AssistantConversation({
         if (thread) {
           setStoredModel(thread.model ?? null);
           setPlanMode(Boolean(thread.planMode));
+          setEditModeState(thread.editMode ?? "ask");
           void threadSession
             .checkpoints()
             .then((list) => live && setCheckpoints(list))
@@ -1604,6 +1716,7 @@ function AssistantConversation({
         onModelCommand,
         onRememberCommand,
         onPlanCommand,
+        onModeCommand,
         takePlanMode: () => {
           if (skipPlanRef.current) {
             skipPlanRef.current = false;
@@ -1630,6 +1743,7 @@ function AssistantConversation({
           getIdToken: async () => auth.currentUser?.getIdToken() ?? null,
           getThreadId: () => threadSession.threadId(),
           getModel: () => modelRef.current,
+          getEditMode: () => editModeRef.current,
           prepareEditorContext: async (mode) =>
             mode === "send"
               ? (editorBridge?.prepareSnapshot() ?? null)
@@ -1641,6 +1755,7 @@ function AssistantConversation({
       editorBridge,
       endpoint,
       navigate,
+      onModeCommand,
       onModelCommand,
       onPlanCommand,
       onRememberCommand,
@@ -1793,6 +1908,14 @@ function AssistantConversation({
     [checkpoints, editorBridge, onSelect, queryClient, storyId, threadSession],
   );
 
+  const editModeControl = useMemo<EditModeControl>(
+    () => ({
+      mode: editMode,
+      cycle: () => changeEditMode(nextEditMode(editModeRef.current)),
+    }),
+    [changeEditMode, editMode],
+  );
+
   const planControl = useMemo<PlanControl>(
     () => ({
       on: planMode,
@@ -1811,6 +1934,7 @@ function AssistantConversation({
       composerAutoFocus,
       model: modelControl,
       plan: planControl,
+      editMode: editModeControl,
       checkpoints,
       recordCheckpoint,
       rewind,
@@ -1819,6 +1943,7 @@ function AssistantConversation({
       actionLedger,
       checkpoints,
       composerAutoFocus,
+      editModeControl,
       modelControl,
       navigateTo,
       planControl,

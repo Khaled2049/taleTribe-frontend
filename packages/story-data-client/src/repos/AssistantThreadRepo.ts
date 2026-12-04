@@ -13,6 +13,8 @@ export interface AssistantThread {
   model?: string | null;
   /** Runs outline a scene for approval before anything is drafted. */
   planMode?: boolean;
+  /** "ask", "auto" (small editor edits save without a card) or "read_only". */
+  editMode?: "ask" | "auto" | "read_only";
   messageCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -183,6 +185,7 @@ export class AssistantThreadRepo {
       archived?: boolean;
       model?: string;
       planMode?: boolean;
+      editMode?: "ask" | "auto" | "read_only";
     },
   ): Promise<AssistantThread> {
     const revision =

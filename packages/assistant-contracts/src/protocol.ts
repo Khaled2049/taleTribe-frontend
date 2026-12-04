@@ -368,6 +368,10 @@ export const MODEL_ID_PATTERN =
   /^(gemini|anthropic|openai)\/[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 export const modelIdSchema = z.string().max(120).regex(MODEL_ID_PATTERN);
 
+// KEEP IN SYNC with story-data's assistantEditModes and the agents' RunRequest.
+export const EDIT_MODES = ["ask", "auto", "read_only"] as const;
+export type EditMode = (typeof EDIT_MODES)[number];
+
 export const runRequestSchema = z
   .object({
     v: z.literal(ASSISTANT_PROTOCOL_VERSION),
@@ -389,6 +393,8 @@ export const runRequestSchema = z
     // "plan" outlines a scene for approval before anything is written.
     mode: z.enum(["room", "plan"]).optional(),
     model: modelIdSchema.nullable().optional(),
+    // Only "read_only" changes the run; "auto" is applied by the browser.
+    editMode: z.enum(EDIT_MODES).optional(),
   })
   .strict();
 
@@ -423,6 +429,7 @@ export function buildRunRequest(input: {
   continuation?: AssistantContinuation;
   mode?: RunMode;
   model?: string;
+  editMode?: EditMode;
 }): RunRequest {
   return runRequestSchema.parse({
     v: ASSISTANT_PROTOCOL_VERSION,
@@ -434,5 +441,6 @@ export function buildRunRequest(input: {
     continuation: input.continuation,
     mode: input.mode,
     model: input.model,
+    editMode: input.editMode,
   }) as RunRequest;
 }

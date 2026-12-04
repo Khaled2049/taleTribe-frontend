@@ -15,6 +15,7 @@ import {
   type CheckpointItem,
   type RewindResult,
 } from "@novelsync/story-data-client";
+import type { EditMode } from "@novelsync/assistant-contracts";
 
 const STORAGE_VERSION = 1;
 const PAGE_SIZE = 100;
@@ -70,6 +71,7 @@ export type ThreadRepository = {
       archived?: boolean;
       model?: string;
       planMode?: boolean;
+      editMode?: "ask" | "auto" | "read_only";
     },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
@@ -266,6 +268,7 @@ export class AssistantThreadSession {
   // Chosen before the thread exists; written when the first send creates it.
   private pendingModel: string | null = null;
   private pendingPlanMode = false;
+  private pendingEditMode: EditMode = "ask";
 
   constructor(
     readonly storyId: string,
@@ -332,7 +335,26 @@ export class AssistantThreadSession {
           )
         : await this.repository.createThread(this.storyId);
     this.existing = Promise.resolve(this.thread);
+    if (this.pendingEditMode !== "ask") {
+      // Rare enough (a mode picked before the first message) to cost a patch.
+      await this.setEditMode(this.pendingEditMode).catch(() => undefined);
+    }
     return this.thread;
+  }
+
+  /** Save how much the assistant may change in this thread without asking. */
+  async setEditMode(mode: EditMode): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingEditMode = mode;
+      return;
+    }
+    if ((thread.editMode ?? "ask") === mode) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      editMode: mode,
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
   }
 
   /** Save the writer's model choice on the thread; null means the default. */
