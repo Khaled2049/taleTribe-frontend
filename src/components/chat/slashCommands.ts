@@ -44,12 +44,24 @@ export function parseModelCommand(text: string): string | null {
   return match ? (match[1] ?? "").trim() : null;
 }
 
+export const REMEMBER_COMMAND = "/remember";
+
+/** The note after `/remember`, `""` for the bare command, or null otherwise. */
+export function parseRememberCommand(text: string): string | null {
+  const match = /^\/remember(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? (match[1] ?? "").trim() : null;
+}
+
 /** The local commands, for `/help`. */
 export const SLASH_COMMANDS: readonly { usage: string; summary: string }[] = [
   { usage: HELP_COMMAND, summary: "Show what the assistant can do." },
   {
     usage: `${ROOM_COMMAND} <question>`,
     summary: "Hear from several specialists at once.",
+  },
+  {
+    usage: `${REMEMBER_COMMAND} [section:] <note>`,
+    summary: "Add a fact or rule to this story's memory.",
   },
   {
     usage: `${MODEL_COMMAND} [name]`,

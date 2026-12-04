@@ -64,9 +64,9 @@ export namespace RunContract {
    * @maxItems 5
    */
   export type Changes = [StoryChange]|[StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange, StoryChange, StoryChange]
-  export type Operation = ("character.create" | "character.update" | "place.create" | "place.update" | "plot.create" | "plot.update" | "event.create" | "event.update")
+  export type Operation = ("character.create" | "character.update" | "place.create" | "place.update" | "plot.create" | "plot.update" | "event.create" | "event.update" | "memory.create" | "memory.update")
   /**
-   * Required for an update: the entity's exact name, or its id. Omit for a create.
+   * Required for an update: the entity's exact name, or its id; for memory, the entry's id or exact text. Omit for a create.
    */
   export type Entityid = (string | null)
   /**
@@ -96,6 +96,14 @@ export namespace RunContract {
    * The chapter the event is planned for: its exact title, its number in reading order, or its id. "unassigned" removes it from its chapter.
    */
   export type Chapter = (string | null)
+  /**
+   * A story memory entry: one short fact or rule.
+   */
+  export type Text4 = (string | null)
+  /**
+   * The story memory section; a new entry defaults to notes.
+   */
+  export type Section = (("rules" | "world" | "timeline" | "style" | "notes") | null)
   export type Baserevision1 = (number | null)
   export type Label = string
   export type Id = (string | null)
@@ -274,6 +282,8 @@ export namespace RunContract {
   locationId?: Locationid
   notes?: Notes
   chapter?: Chapter
+  text?: Text4
+  section?: Section
   }
   /**
    * A name the model wrote, resolved by the server: the row and its label.
@@ -690,8 +700,8 @@ export const CAPABILITIES: readonly Capability[] = [
       "apply_story_changes"
     ],
     "gate": "always",
-    "title": "Suggest changes to your cast, places and plot",
-    "summary": "Draft a new character, place, plot line or plot event, or changes to one you have. You review each change and nothing is saved until you accept it.",
+    "title": "Suggest changes to your cast, places, plot and memory",
+    "summary": "Draft a new character, place, plot line or plot event, or changes to one you have, and remember facts and rules in your story memory. You review each change and nothing is saved until you accept it.",
     "example": "Add an abandoned hospital as a location.",
     "limits": "Up to 5 changes at a time. I cannot delete anything."
   },

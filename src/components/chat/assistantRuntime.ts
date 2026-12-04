@@ -22,6 +22,7 @@ import {
 import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
 import {
   parseModelCommand,
+  parseRememberCommand,
   parseRoomCommand,
   parseSlashCommand,
 } from "./slashCommands";
@@ -127,6 +128,7 @@ export function createAssistantAdapter({
   editsEnabled,
   onVoiceUpdated,
   onModelCommand,
+  onRememberCommand,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -137,6 +139,8 @@ export function createAssistantAdapter({
   onVoiceUpdated?: (changeId: string) => void;
   /** Handles `/model [name]` locally and returns the reply to show. */
   onModelCommand?: (name: string) => string;
+  /** Saves `/remember <note>` to story memory and returns the reply to show. */
+  onRememberCommand?: (note: string) => Promise<string>;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -166,6 +170,17 @@ export function createAssistantAdapter({
         const modelName = continuation ? null : parseModelCommand(prompt);
         if (modelName !== null && onModelCommand) {
           yield buildLocalNotice(onModelCommand(modelName));
+          return;
+        }
+
+        // `/remember <note>` writes story memory directly; it is never a run.
+        const note = continuation ? null : parseRememberCommand(prompt);
+        if (note !== null && onRememberCommand) {
+          yield buildLocalNotice(
+            note
+              ? await onRememberCommand(note)
+              : "Add what to remember after /remember — for example: /remember rules: Mara never swears.",
+          );
           return;
         }
 

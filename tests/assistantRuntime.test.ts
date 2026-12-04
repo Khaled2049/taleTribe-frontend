@@ -157,6 +157,36 @@ describe("local /help command", () => {
     ]);
   });
 
+  it("saves /remember through the panel without a run", async () => {
+    const fetcher = vi.fn(async () => {
+      throw new Error("/remember must not reach the assistant");
+    }) as unknown as typeof fetch;
+    const onRememberCommand = vi.fn(async (note: string) => `kept ${note}`);
+    const adapter = createAssistantAdapter({
+      storyId: "story-1",
+      activeRequest: { current: null },
+      actionLedger: new EditorActionLedger(),
+      editsEnabled: true,
+      onRememberCommand,
+      transport: {
+        endpoint: "/assistant-run/assistantRun",
+        getIdToken: async () => "firebase-token",
+        fetcher,
+      },
+    });
+
+    const [saved] = await runAdapter(adapter, "/remember rules: no swearing");
+    const [bare] = await runAdapter(adapter, "/remember");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(onRememberCommand).toHaveBeenCalledOnce();
+    expect(saved.content).toEqual([
+      expect.objectContaining({ text: "kept rules: no swearing" }),
+    ]);
+    expect(bare.content).toEqual([
+      expect.objectContaining({ text: expect.stringMatching(/^Add what/) }),
+    ]);
+  });
+
   it("answers /help without touching the network", async () => {
     const fetcher = vi.fn(async () => {
       throw new Error("the help command must not reach the server");

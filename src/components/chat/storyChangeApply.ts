@@ -9,12 +9,15 @@ import {
   type Place,
   type PlotEvent,
   type PlotLine,
+  type StoryMemoryEntry,
   type StoryWorldbuildingRepo,
+  type storyMemoryRepo,
 } from "@novelsync/story-data-client";
 import { DEFAULT_PLOT_EVENT_VALUES } from "@/types/IPlot";
 import { eventLinks } from "./eventChangePreview";
 
-export type StoryChangeKind = "character" | "place" | "plot" | "event";
+export type StoryChangeKind =
+  "character" | "place" | "plot" | "event" | "memory";
 
 /** The slice of the worldbuilding repo an apply needs; narrow so tests can fake it. */
 export type StoryChangeRepo = Pick<
@@ -35,12 +38,15 @@ export type StoryChangeRepo = Pick<
 export interface ApplyOptions {
   /** Whether the plot save queue holds an edit to this event not yet saved. */
   hasUnsavedEdit?: (eventId: string) => boolean;
+  /** Where memory changes are saved; a memory change fails without it. */
+  memory?: Pick<typeof storyMemoryRepo, "get" | "save">;
 }
 
 export type StorySnapshot = {
   characters?: Character[];
   places?: Place[];
   plots?: PlotLine[];
+  memory?: StoryMemoryEntry[];
 };
 
 export const changeKind = (change: StoryChange): StoryChangeKind =>
@@ -53,9 +59,11 @@ export const isCreate = (change: StoryChange): boolean =>
 export function currentTarget(
   change: StoryChange,
   snapshot: StorySnapshot,
-): Character | Place | PlotLine | PlotEvent | undefined {
+): Character | Place | PlotLine | PlotEvent | StoryMemoryEntry | undefined {
   if (isCreate(change)) return undefined;
   switch (changeKind(change)) {
+    case "memory":
+      return snapshot.memory?.find((x) => x.id === change.entityId);
     case "character":
       return snapshot.characters?.find((x) => x.id === change.entityId);
     case "place":
@@ -78,12 +86,15 @@ export function isStale(
   snapshot: StorySnapshot,
 ): boolean | undefined {
   if (isCreate(change)) return false;
+  const kind = changeKind(change);
   const loaded =
-    changeKind(change) === "character"
+    kind === "character"
       ? snapshot.characters
-      : changeKind(change) === "place"
+      : kind === "place"
         ? snapshot.places
-        : snapshot.plots;
+        : kind === "memory"
+          ? snapshot.memory
+          : snapshot.plots;
   if (!loaded) return undefined;
   const target = currentTarget(change, snapshot);
   if (!target) return true;
@@ -121,6 +132,56 @@ async function save<T extends { id: string; name: string; revision?: number }>(
   return (await update(current)).id;
 }
 
+// Memory is one document: re-read it, check the entry's own revision, then
+// write the whole list back under the document's revision.
+async function applyMemory(
+  storyId: string,
+  change: StoryChange,
+  options: ApplyOptions,
+): Promise<string> {
+  if (!options.memory) throw new Error("no memory repository");
+  const current = await options.memory.get(storyId);
+  const { text, section } = change.fields;
+  let entries: StoryMemoryEntry[];
+  let id: string;
+  if (isCreate(change)) {
+    const wanted = (text ?? "").trim().toLowerCase();
+    // A match is this create landing earlier (a reload before its acknowledgement).
+    const existing = current.entries.find(
+      (entry) => entry.text.trim().toLowerCase() === wanted,
+    );
+    if (existing) return existing.id;
+    id = crypto.randomUUID();
+    entries = [
+      ...current.entries,
+      {
+        id,
+        section: section ?? "notes",
+        text: (text ?? "").trim(),
+        origin: "assistant",
+      },
+    ];
+  } else {
+    const target = current.entries.find(
+      (entry) => entry.id === change.entityId,
+    );
+    if (!target || target.revision !== change.baseRevision)
+      throw new StaleChange();
+    id = target.id;
+    entries = current.entries.map((entry) =>
+      entry.id === id
+        ? {
+            ...entry,
+            text: text?.trim() ?? entry.text,
+            section: section ?? entry.section,
+          }
+        : entry,
+    );
+  }
+  await options.memory.save(storyId, current.revision, entries);
+  return id;
+}
+
 // story-data replaces the whole record on update, so every update starts from
 // a fresh read and overlays only the proposed fields. Sending the fields alone
 // would blank the rest, relationships included.
@@ -132,6 +193,8 @@ async function applyOne(
 ): Promise<string> {
   const fields = change.fields;
   switch (changeKind(change)) {
+    case "memory":
+      return applyMemory(storyId, change, options);
     case "character":
       return save(
         change,

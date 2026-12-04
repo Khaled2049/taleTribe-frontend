@@ -293,6 +293,14 @@ account by name (`firebase_functions_service_account` in each repo).
   models, everyone else sees models creditProxy marks `available`, priced
   relative to the platform default. creditProxy is the authority and refuses a
   model it does not offer with `model_not_available`.
+  **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
+  is a private list of short facts and rules in story-data
+  (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The
+  agents read it on every run and give it to specialists. The assistant can
+  only suggest entries, as `memory.create`/`memory.update` changes inside
+  `propose_story_changes`, applied by `storyChangeApply.ts` after approval;
+  `/remember [section:] <note>` saves one directly with no run
+  (`lib/storyMemory.ts`). Limits are KEEP IN SYNC with story-data.
 - **New-story wizard**: `CoWriteWizard` calls the `enhanceWizardInput` Function. It takes no story id. The in-editor next-line, enhance, brainstorm, story-choices and summarize features were removed; do not add an AI endpoint that has agents load a story by id without an `ownerId` check.
 - **Daily quota**: UI display uses `VITE_MAX_AI_USAGE` (default 100) and user profile fields (`aiUsage`, `lastAiUsageDate`). Server-side enforcement is in `functions/src/aiSettings.ts` (`checkAiAccess` → `consumePlatformDailyQuota`), controlled by `MAX_AI_USAGE` env var. Keep `VITE_MAX_AI_USAGE` aligned with `MAX_AI_USAGE`. BYOK users bypass quota.
 - **AI suspension**: admins can turn one member's AI off from Admin → AI usage → the member's page (`setAiSuspension`, stored in `aiSuspensions/{uid}`, Admin SDK only). `describeAiAccess` checks it, so every AI endpoint and the assistant refuse with 403; scope `platform` leaves the member's own key working, `all` does not. Top-ups and recommendation explanations refuse under either scope. Story indexing (taleTribe-agents) is not covered; it has its own daily ceiling. A new AI endpoint must go through `checkAiAccess` or `describeAiAccess` to honour it.

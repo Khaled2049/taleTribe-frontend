@@ -68,6 +68,8 @@ import {
   type ModelChoices,
 } from "./assistantModels";
 import { useModelChoices } from "./useModelChoices";
+import { storyMemoryRepo } from "@novelsync/story-data-client";
+import { memoryQueryKey, rememberNote } from "@/lib/storyMemory";
 import {
   pendingAssistantPrompt,
   subscribeAssistantPrompt,
@@ -1402,6 +1404,23 @@ function AssistantConversation({
     return `Switched to ${match.label}. Later messages in this conversation use it.`;
   }, []);
 
+  const onRememberCommand = useCallback(
+    async (note: string): Promise<string> => {
+      try {
+        const { message, saved } = await rememberNote(
+          storyId,
+          note,
+          storyMemoryRepo,
+        );
+        if (saved) queryClient.setQueryData(memoryQueryKey(storyId), saved);
+        return message;
+      } catch {
+        return "Couldn’t save that to story memory. Try again in a moment.";
+      }
+    },
+    [queryClient, storyId],
+  );
+
   useEffect(() => {
     let live = true;
     void threadSession
@@ -1436,6 +1455,7 @@ function AssistantConversation({
         actionLedger,
         editsEnabled: EDITOR_ACTIONS_PRESENTED,
         onModelCommand,
+        onRememberCommand,
         onVoiceUpdated: (changeId) => {
           void queryClient.invalidateQueries({
             queryKey: ["story-voice", storyId],
@@ -1467,6 +1487,7 @@ function AssistantConversation({
       endpoint,
       navigate,
       onModelCommand,
+      onRememberCommand,
       queryClient,
       storyId,
       threadSession,

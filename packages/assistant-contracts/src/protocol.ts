@@ -113,7 +113,20 @@ export const STORY_CHANGE_OPERATIONS = [
   "plot.update",
   "event.create",
   "event.update",
+  "memory.create",
+  "memory.update",
 ] as const;
+
+// KEEP IN SYNC with MEMORY_SECTIONS / MAX_MEMORY_ENTRY_CHARS in
+// taleTribe-agents assistant/protocol.py and story-data story_memory.go.
+export const MEMORY_SECTIONS = [
+  "rules",
+  "world",
+  "timeline",
+  "style",
+  "notes",
+] as const;
+const MAX_MEMORY_ENTRY_CHARS = 500;
 
 const entityProse = z.string().min(1).max(LIMITS.entityProseChars);
 
@@ -150,6 +163,8 @@ export const storyChangeFieldsSchema = z
     locationId: z.string().min(1).max(LIMITS.idChars),
     notes: entityProse,
     chapter: z.string().min(1).max(LIMITS.entityNameChars),
+    text: z.string().min(1).max(MAX_MEMORY_ENTRY_CHARS),
+    section: z.enum(MEMORY_SECTIONS),
   })
   .partial()
   .strict();
@@ -166,7 +181,7 @@ type StoryChangeField = keyof z.infer<typeof storyChangeFieldsSchema>;
 
 // KEEP IN SYNC with STORY_CHANGE_FIELDS in taleTribe-agents assistant/protocol.py.
 export const STORY_CHANGE_FIELDS_BY_KIND: Record<
-  "character" | "place" | "plot" | "event",
+  "character" | "place" | "plot" | "event" | "memory",
   readonly StoryChangeField[]
 > = {
   character: [
@@ -200,6 +215,7 @@ export const STORY_CHANGE_FIELDS_BY_KIND: Record<
     "notes",
     "chapter",
   ],
+  memory: ["text", "section"],
 };
 
 export const storyChangeSchema = z

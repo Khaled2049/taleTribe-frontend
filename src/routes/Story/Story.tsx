@@ -6,6 +6,7 @@ import {
   MapPin,
   ArrowLeft,
   AudioLines,
+  NotebookPen,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { StoryWorkspaceTabs } from "./components/StoryWorkspaceTabs";
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { label: "Characters", path: "characters", icon: Users, end: false },
   { label: "Places", path: "places", icon: MapPin, end: false },
   { label: "Voice", path: "voice", icon: AudioLines, end: false },
+  { label: "Memory", path: "memory", icon: NotebookPen, end: false },
 ] as const;
 
 const Story = () => {

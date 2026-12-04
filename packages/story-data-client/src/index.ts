@@ -85,6 +85,14 @@ export {
   type StoryTense,
 } from "./repos/StoryVoiceRepo.js";
 export {
+  storyMemoryRepo,
+  STORY_MEMORY_SECTIONS,
+  STORY_MEMORY_LIMITS,
+  type StoryMemory,
+  type StoryMemoryEntry,
+  type StoryMemorySection,
+} from "./repos/StoryMemoryRepo.js";
+export {
   storyWorldbuildingRepo,
   StoryWorldbuildingRepo,
 } from "./repos/StoryWorldbuildingRepo.js";
