@@ -304,6 +304,11 @@ export const userMessageSchema = z
   })
   .strict();
 
+// KEEP IN SYNC with MODEL_ID_PATTERN in taleTribe-agents assistant/protocol.py.
+export const MODEL_ID_PATTERN =
+  /^(gemini|anthropic|openai)\/[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+export const modelIdSchema = z.string().max(120).regex(MODEL_ID_PATTERN);
+
 export const runRequestSchema = z
   .object({
     v: z.literal(ASSISTANT_PROTOCOL_VERSION),
@@ -319,6 +324,7 @@ export const runRequestSchema = z
       .optional(),
     // Writers' Room: several specialists on purpose, each shown as a card.
     mode: z.literal("room").optional(),
+    model: modelIdSchema.nullable().optional(),
   })
   .strict();
 
@@ -348,6 +354,7 @@ export function buildRunRequest(input: {
   editorContext?: EditorContext;
   continuation?: AssistantContinuation;
   mode?: "room";
+  model?: string;
 }): RunRequest {
   return runRequestSchema.parse({
     v: ASSISTANT_PROTOCOL_VERSION,
@@ -358,5 +365,6 @@ export function buildRunRequest(input: {
     editorContext: input.editorContext,
     continuation: input.continuation,
     mode: input.mode,
+    model: input.model,
   }) as RunRequest;
 }

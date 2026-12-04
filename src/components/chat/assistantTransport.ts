@@ -17,6 +17,8 @@ export type AssistantTransportDependencies = {
   fetcher?: typeof fetch;
   createClientMessageId?: () => string;
   getThreadId?: () => Promise<string>;
+  /** The model for this run, "provider/model"; undefined for the default. */
+  getModel?: () => string | undefined;
   prepareEditorContext?: (
     mode: "send" | "continuation",
   ) => Promise<EditorContext | null>;
@@ -141,6 +143,7 @@ export async function* streamAssistantRun(
         editorContext: editorContext ?? undefined,
         continuation: options.continuation,
         mode: options.mode,
+        model: dependencies.getModel?.(),
       }),
     ),
     signal,

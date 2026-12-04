@@ -57,7 +57,17 @@ import {
 } from "./assistantNavigation";
 import { createAssistantAdapter } from "./assistantRuntime";
 import type { AssistantMessageMetadata } from "./assistantRunModel";
-import { HELP_COMMAND, ROOM_COMMAND } from "./slashCommands";
+import { HELP_COMMAND, ROOM_COMMAND, SLASH_COMMANDS } from "./slashCommands";
+import { AssistantModelPicker } from "./AssistantModelPicker";
+import {
+  effectiveModel,
+  matchModel,
+  modelLabel,
+  readLastModel,
+  writeLastModel,
+  type ModelChoices,
+} from "./assistantModels";
+import { useModelChoices } from "./useModelChoices";
 import {
   pendingAssistantPrompt,
   subscribeAssistantPrompt,
@@ -131,11 +141,21 @@ const SPECIALIST_COPY: Record<string, { name: string; working: string }> = {
   critic: { name: "Critic", working: "Getting an editorial read" },
   drafter: { name: "Drafting Agent", working: "Writing a draft for you" },
 };
+type ModelControl = {
+  choices: ModelChoices;
+  selectedId: string | null;
+  stale: boolean;
+  select: (id: string | null) => void;
+  pickerOpen: boolean;
+  setPickerOpen: (open: boolean) => void;
+};
+
 const AssistantPanelContext = createContext<{
   storyId: string;
   navigateTo: (to: string, state?: { assistantChapterId: string }) => void;
   actionLedger: EditorActionLedger;
   composerAutoFocus: boolean;
+  model: ModelControl;
 } | null>(null);
 
 const noopSubscribe = () => () => undefined;
@@ -781,8 +801,13 @@ function MessageMetadata() {
       : undefined,
   );
   const messageStatus = useAuiState((state) => state.message.status);
+  const context = useContext(AssistantPanelContext);
   if (!metadata) return null;
   const usage = metadata.usage;
+  const answeredBy = modelLabel(
+    metadata.model,
+    context?.model.choices.models ?? [],
+  );
   const tokens = usage.promptTokens + usage.completionTokens;
   const cancelled =
     messageStatus?.type === "incomplete"
@@ -824,8 +849,9 @@ function MessageMetadata() {
           className="text-[10px] tracking-wide text-ns-ink-muted"
           data-cy="assistant-usage"
         >
-          This response · {tokens.toLocaleString()} tokens ·{" "}
-          {usage.credits.toLocaleString()} credits
+          This response{answeredBy ? ` · ${answeredBy}` : ""} ·{" "}
+          {tokens.toLocaleString()} tokens · {usage.credits.toLocaleString()}{" "}
+          credits
           {usage.modelCalls > 1 ? ` · ${usage.modelCalls} model calls` : ""}
         </p>
       )}
@@ -952,6 +978,17 @@ function HelpCard({
       <ul className="mt-3 grid gap-2">
         {help.capabilities.map((capability) => (
           <CapabilityRow key={capability.id} capability={capability} />
+        ))}
+      </ul>
+      <ul
+        data-cy="assistant-help-commands"
+        className="mt-3 space-y-1 border-t border-ns-border pt-2.5 font-ui text-[11px] leading-4 text-ns-ink-secondary"
+      >
+        {SLASH_COMMANDS.map((command) => (
+          <li key={command.usage}>
+            <code className="font-semibold text-ns-ink">{command.usage}</code> —{" "}
+            {command.summary}
+          </li>
         ))}
       </ul>
       <ul className="mt-3 space-y-1 border-t border-ns-border pt-2.5 font-ui text-[11px] leading-4 text-ns-ink-muted">
@@ -1137,11 +1174,28 @@ function usePreparedPrompt(storyId: string | undefined) {
   }, [aui, pending, running, storyId]);
 }
 
+function ModelStaleNotice({ model }: { model: ModelControl }) {
+  if (!model.stale) return null;
+  return (
+    <p
+      role="status"
+      data-cy="assistant-model-stale"
+      className="mb-2 rounded-ns border border-ns-gold/25 bg-amber-500/10 px-3 py-1.5 font-ui text-[11px] leading-4 text-ns-ink-secondary"
+    >
+      The model saved on this conversation isn’t available any more, so the
+      default model will answer. Choose another below.
+    </p>
+  );
+}
+
 function Composer() {
   const context = useContext(AssistantPanelContext);
   usePreparedPrompt(context?.storyId);
+  const running = useAuiState((state) => state.thread.isRunning);
+  const model = context?.model;
   return (
     <>
+      {model && <ModelStaleNotice model={model} />}
       <ComposerPrimitive.Root className="rounded-ns-xl border border-ns-border-strong bg-ns-bg p-2 shadow-ns-sm focus-within:border-ns-accent focus-within:ring-2 focus-within:ring-[var(--ns-ring)]">
         <ComposerPrimitive.Input
           autoFocus={context?.composerAutoFocus ?? true}
@@ -1153,6 +1207,18 @@ function Composer() {
           className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2 font-ui text-sm leading-6 text-ns-ink outline-none placeholder:text-ns-ink-muted"
         />
         <div className="flex items-center justify-end gap-3 px-1 pb-0.5">
+          {model && (
+            <div className="mr-auto min-w-0">
+              <AssistantModelPicker
+                choices={model.choices}
+                selectedId={model.selectedId}
+                onSelect={model.select}
+                open={model.pickerOpen}
+                onOpenChange={model.setPickerOpen}
+                disabled={running}
+              />
+            </div>
+          )}
           <ThreadPrimitive.If running={false}>
             <ComposerPrimitive.Send
               aria-label="Send message"
@@ -1291,15 +1357,70 @@ function AssistantConversation({
     [storyId, target],
   );
   const history = useMemo(() => threadSession.history(), [threadSession]);
+  const choices = useModelChoices();
+  // undefined until the thread loads; null is the default model.
+  const [storedModel, setStoredModel] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const effective = effectiveModel(storedModel, choices);
+  const modelRef = useRef<string | undefined>(undefined);
+  modelRef.current = effective.id ?? undefined;
+  const choicesRef = useRef(choices);
+  choicesRef.current = choices;
+
+  const selectModel = useCallback(
+    (id: string | null) => {
+      setStoredModel(id);
+      writeLastModel(window.localStorage, id);
+      threadSession.setModel(id).catch(() => {
+        toast.error("Couldn’t save the model for this conversation.");
+      });
+    },
+    [threadSession],
+  );
+  const selectModelRef = useRef(selectModel);
+  selectModelRef.current = selectModel;
+
+  const onModelCommand = useCallback((name: string): string => {
+    const { models, defaultId } = choicesRef.current;
+    if (models.length === 0)
+      return "Model choice isn’t available right now. The default model will answer.";
+    if (!name) {
+      setPickerOpen(true);
+      return "Choose a model from the menu under the message box.";
+    }
+    if (name.toLowerCase() === "default") {
+      selectModelRef.current(null);
+      const fallback = models.find((model) => model.id === defaultId);
+      return `Switched to the default model${fallback ? ` (${fallback.label})` : ""}.`;
+    }
+    const match = matchModel(name, models);
+    if (!match)
+      return `No single model matches “${name}”. Type /model to see the list.`;
+    selectModelRef.current(match.id);
+    return `Switched to ${match.label}. Later messages in this conversation use it.`;
+  }, []);
 
   useEffect(() => {
     let live = true;
     void threadSession
       .loadExisting()
       .then((thread) => {
-        if (live) setActiveTitle(thread?.title ?? null);
+        if (!live) return;
+        setActiveTitle(thread?.title ?? null);
+        if (thread) {
+          setStoredModel(thread.model ?? null);
+        } else {
+          // A new conversation starts on the writer's last choice.
+          const last = readLastModel(window.localStorage);
+          setStoredModel(last);
+          if (last) void threadSession.setModel(last);
+        }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setStoredModel(null);
+      });
     return () => {
       live = false;
     };
@@ -1314,6 +1435,7 @@ function AssistantConversation({
         activeRequest,
         actionLedger,
         editsEnabled: EDITOR_ACTIONS_PRESENTED,
+        onModelCommand,
         onVoiceUpdated: (changeId) => {
           void queryClient.invalidateQueries({
             queryKey: ["story-voice", storyId],
@@ -1332,6 +1454,7 @@ function AssistantConversation({
           endpoint,
           getIdToken: async () => auth.currentUser?.getIdToken() ?? null,
           getThreadId: () => threadSession.threadId(),
+          getModel: () => modelRef.current,
           prepareEditorContext: async (mode) =>
             mode === "send"
               ? (editorBridge?.prepareSnapshot() ?? null)
@@ -1343,6 +1466,7 @@ function AssistantConversation({
       editorBridge,
       endpoint,
       navigate,
+      onModelCommand,
       queryClient,
       storyId,
       threadSession,
@@ -1410,9 +1534,26 @@ function AssistantConversation({
     },
     [isLgUp, navigate, setMobileOpen],
   );
+  const modelControl = useMemo<ModelControl>(
+    () => ({
+      choices,
+      selectedId: effective.id,
+      stale: effective.stale,
+      select: selectModel,
+      pickerOpen,
+      setPickerOpen,
+    }),
+    [choices, effective.id, effective.stale, pickerOpen, selectModel],
+  );
   const panelContext = useMemo(
-    () => ({ storyId, navigateTo, actionLedger, composerAutoFocus }),
-    [actionLedger, composerAutoFocus, navigateTo, storyId],
+    () => ({
+      storyId,
+      navigateTo,
+      actionLedger,
+      composerAutoFocus,
+      model: modelControl,
+    }),
+    [actionLedger, composerAutoFocus, modelControl, navigateTo, storyId],
   );
 
   return (

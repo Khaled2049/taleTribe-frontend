@@ -20,7 +20,11 @@ import {
   type AssistantFailure,
 } from "./assistantRunModel";
 import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
-import { parseRoomCommand, parseSlashCommand } from "./slashCommands";
+import {
+  parseModelCommand,
+  parseRoomCommand,
+  parseSlashCommand,
+} from "./slashCommands";
 import type { EditorActionLedger } from "./editorActionLedger";
 import { objectValue, proposalArgs } from "./toolParts";
 
@@ -122,6 +126,7 @@ export function createAssistantAdapter({
   actionLedger,
   editsEnabled,
   onVoiceUpdated,
+  onModelCommand,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -130,6 +135,8 @@ export function createAssistantAdapter({
   /** Mirrors the server flag, so `/help` never lists a tool a run won't offer. */
   editsEnabled: boolean;
   onVoiceUpdated?: (changeId: string) => void;
+  /** Handles `/model [name]` locally and returns the reply to show. */
+  onModelCommand?: (name: string) => string;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -152,6 +159,13 @@ export function createAssistantAdapter({
         // not a fresh prompt however its text happens to read.
         if (!continuation && parseSlashCommand(prompt) === "help") {
           yield buildHelpRunResult({ editsEnabled });
+          return;
+        }
+
+        // `/model [name]` changes the model locally; it is never a run.
+        const modelName = continuation ? null : parseModelCommand(prompt);
+        if (modelName !== null && onModelCommand) {
+          yield buildLocalNotice(onModelCommand(modelName));
           return;
         }
 

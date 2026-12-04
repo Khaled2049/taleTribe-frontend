@@ -166,3 +166,18 @@ test("a missing or malformed body still yields a pinned request", () => {
     assert.equal(built.userId, "user-1");
   }
 });
+
+test("the writer's model choice passes through; credentials stay pinned", () => {
+  const built = buildRunRequest(
+    {
+      v: 1,
+      model: "anthropic/claude-sonnet-4-6",
+      message: { role: "user", parts: [{ type: "text", text: "hi" }] },
+    },
+    { storyId: "story-1", userId: "user-1", providerConfig: null },
+  );
+
+  // creditProxy, not the Function, decides whether the model may run.
+  assert.equal(built.model, "anthropic/claude-sonnet-4-6");
+  assert.equal(built.provider_config, undefined);
+});

@@ -106,6 +106,7 @@ export namespace RunContract {
   export type Entityid1 = (string | null)
   export type Feedback1 = (string | null)
   export type Mode = ("room" | null)
+  export type Model = (string | null)
 
   /**
    * What the browser sends. Carries no identity -- see the module docstring.
@@ -119,6 +120,7 @@ export namespace RunContract {
   editorContext?: (EditorContext | null)
   continuation?: Continuation
   mode?: Mode
+  model?: Model
   }
   /**
    * v1 user input is text-only; the list is for forward room, not features.
@@ -336,7 +338,7 @@ export namespace EventContract {
   export type Seq6 = number
   export type Type8 = "tool.failed"
   export type Toolcallid3 = string
-  export type ErrorCode = ("unsupported_protocol_version" | "story_access_denied" | "quota_exceeded" | "rate_limited" | "provider_unavailable" | "provider_error" | "run_cancelled" | "stale_proposal" | "internal_error")
+  export type ErrorCode = ("unsupported_protocol_version" | "story_access_denied" | "quota_exceeded" | "rate_limited" | "provider_unavailable" | "provider_error" | "model_not_available" | "run_cancelled" | "stale_proposal" | "internal_error")
   export type Message = string
   export type V7 = 1
   export type Runid7 = string
@@ -551,7 +553,7 @@ export namespace EventContract {
 export type AssistantEvent = EventContract.AssistantEvent;
 
 export const ASSISTANT_PROTOCOL_VERSION = 1 as const;
-export const ERROR_CODES = ["unsupported_protocol_version","story_access_denied","quota_exceeded","rate_limited","provider_unavailable","provider_error","run_cancelled","stale_proposal","internal_error"] as const;
+export const ERROR_CODES = ["unsupported_protocol_version","story_access_denied","quota_exceeded","rate_limited","provider_unavailable","provider_error","model_not_available","run_cancelled","stale_proposal","internal_error"] as const;
 export const TERMINAL_EVENT_TYPES = ["run.cancelled","run.completed","run.failed"] as const;
 export const APPROVAL_REQUIRED_TOOLS = ["apply_editor_edit","apply_story_changes"] as const;
 export const LIMITS = {

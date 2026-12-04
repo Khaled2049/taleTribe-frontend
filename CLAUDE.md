@@ -285,6 +285,14 @@ account by name (`firebase_functions_service_account` in each repo).
   `SpecialistViewCard` above one recommendation. Only the request field enters
   room mode; the model cannot. None of these has a feature flag: they are on
   whenever the assistant is.
+  The writer can choose the assistant's model per thread, from the composer chip
+  or `/model [name]` (answered locally, no run). The choice is the thread's
+  `model` column in story-data, sent as `model` on the run request; inline tools
+  ignore it. The list comes from `getAiProviderCatalog` filtered by
+  `components/chat/assistantModels.ts`: a BYOK writer sees their own provider's
+  models, everyone else sees models creditProxy marks `available`, priced
+  relative to the platform default. creditProxy is the authority and refuses a
+  model it does not offer with `model_not_available`.
 - **New-story wizard**: `CoWriteWizard` calls the `enhanceWizardInput` Function. It takes no story id. The in-editor next-line, enhance, brainstorm, story-choices and summarize features were removed; do not add an AI endpoint that has agents load a story by id without an `ownerId` check.
 - **Daily quota**: UI display uses `VITE_MAX_AI_USAGE` (default 100) and user profile fields (`aiUsage`, `lastAiUsageDate`). Server-side enforcement is in `functions/src/aiSettings.ts` (`checkAiAccess` → `consumePlatformDailyQuota`), controlled by `MAX_AI_USAGE` env var. Keep `VITE_MAX_AI_USAGE` aligned with `MAX_AI_USAGE`. BYOK users bypass quota.
 - **AI suspension**: admins can turn one member's AI off from Admin → AI usage → the member's page (`setAiSuspension`, stored in `aiSuspensions/{uid}`, Admin SDK only). `describeAiAccess` checks it, so every AI endpoint and the assistant refuse with 403; scope `platform` leaves the member's own key working, `all` does not. Top-ups and recommendation explanations refuse under either scope. Story indexing (taleTribe-agents) is not covered; it has its own daily ceiling. A new AI endpoint must go through `checkAiAccess` or `describeAiAccess` to honour it.

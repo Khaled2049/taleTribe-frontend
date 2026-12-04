@@ -106,6 +106,35 @@ describe("assistant browser transport", () => {
     expect(body.threadId).toBe("thread-1");
   });
 
+  it("sends the chosen model, and nothing when the default is in use", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const run = (getModel?: () => string | undefined) =>
+      collect(
+        streamAssistantRun(
+          "story-1",
+          "Continue",
+          new AbortController().signal,
+          {
+            endpoint: "/assistant",
+            getIdToken: async () => "token",
+            getModel,
+            fetcher: vi.fn(async (_url, init) => {
+              bodies.push(JSON.parse(String(init?.body)));
+              return new Response(
+                streamOf(
+                  'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
+                ),
+              );
+            }) as typeof fetch,
+          },
+        ),
+      );
+    await run(() => "anthropic/claude-sonnet-4-6");
+    await run(() => undefined);
+    expect(bodies[0].model).toBe("anthropic/claude-sonnet-4-6");
+    expect(bodies[1]).not.toHaveProperty("model");
+  });
+
   it("aborts while authentication is still resolving", async () => {
     const controller = new AbortController();
     const fetcher = vi.fn() as unknown as typeof fetch;

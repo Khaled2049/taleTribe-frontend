@@ -35,3 +35,24 @@ export function parseRoomCommand(text: string): string | null {
   const match = /^\/room(?:\s+([\s\S]*))?$/i.exec(text.trim());
   return match ? (match[1] ?? "").trim() : null;
 }
+
+export const MODEL_COMMAND = "/model";
+
+/** The name after `/model`, `""` for the bare command, or null otherwise. */
+export function parseModelCommand(text: string): string | null {
+  const match = /^\/model(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? (match[1] ?? "").trim() : null;
+}
+
+/** The local commands, for `/help`. */
+export const SLASH_COMMANDS: readonly { usage: string; summary: string }[] = [
+  { usage: HELP_COMMAND, summary: "Show what the assistant can do." },
+  {
+    usage: `${ROOM_COMMAND} <question>`,
+    summary: "Hear from several specialists at once.",
+  },
+  {
+    usage: `${MODEL_COMMAND} [name]`,
+    summary: "Choose the model for this conversation.",
+  },
+];

@@ -131,6 +131,32 @@ describe("local /help command", () => {
     return results;
   }
 
+  it("answers /model locally and hands the name to the panel", async () => {
+    const fetcher = vi.fn(async () => {
+      throw new Error("/model must not reach the server");
+    }) as unknown as typeof fetch;
+    const onModelCommand = vi.fn((name: string) => `picked ${name}`);
+    const adapter = createAssistantAdapter({
+      storyId: "story-1",
+      activeRequest: { current: null },
+      actionLedger: new EditorActionLedger(),
+      editsEnabled: true,
+      onModelCommand,
+      transport: {
+        endpoint: "/assistant-run/assistantRun",
+        getIdToken: async () => "firebase-token",
+        fetcher,
+      },
+    });
+
+    const results = await runAdapter(adapter, "/model sonnet");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(onModelCommand).toHaveBeenCalledWith("sonnet");
+    expect(results[0].content).toEqual([
+      expect.objectContaining({ type: "text", text: "picked sonnet" }),
+    ]);
+  });
+
   it("answers /help without touching the network", async () => {
     const fetcher = vi.fn(async () => {
       throw new Error("the help command must not reach the server");

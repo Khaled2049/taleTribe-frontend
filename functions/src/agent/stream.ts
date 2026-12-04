@@ -8,6 +8,14 @@ const SAFE_UPSTREAM_ERRORS: Partial<Record<number, string>> = {
   429: "rate_limited",
 };
 
+/** Only the code is trusted from an upstream 400 body, never its text. */
+async function isModelRefusal(upstream: globalThis.Response): Promise<boolean> {
+  const body = (await upstream.json().catch(() => null)) as {
+    detail?: { code?: unknown };
+  } | null;
+  return body?.detail?.code === "model_not_available";
+}
+
 /** Keep cancellation/deadline alive until the entire body has been forwarded. */
 export async function relayAssistantStream(
   response: Response,
@@ -22,6 +30,10 @@ export async function relayAssistantStream(
   try {
     const upstream = await open(controller.signal);
     if (!upstream.ok || !upstream.body) {
+      if (upstream.status === 400 && (await isModelRefusal(upstream))) {
+        response.status(400).json({ error: { code: "model_not_available" } });
+        return;
+      }
       await upstream.body?.cancel();
       const code = SAFE_UPSTREAM_ERRORS[upstream.status];
       response.status(code ? upstream.status : 502).json({

@@ -25,7 +25,11 @@ export type ThreadRepository = {
     cursor?: string,
     limit?: number,
   ): Promise<AssistantThreadPage>;
-  createThread(storyId: string, title?: string): Promise<AssistantThread>;
+  createThread(
+    storyId: string,
+    title?: string,
+    model?: string | null,
+  ): Promise<AssistantThread>;
   listMessages(
     storyId: string,
     threadId: string,
@@ -57,7 +61,7 @@ export type ThreadRepository = {
   updateThread(
     storyId: string,
     thread: AssistantThread,
-    patch: { title?: string; archived?: boolean },
+    patch: { title?: string; archived?: boolean; model?: string },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
 };
@@ -229,6 +233,8 @@ function serialize(item: ExportedMessageRepositoryItem) {
 export class AssistantThreadSession {
   private existing: Promise<AssistantThread | null> | null = null;
   private thread: AssistantThread | null = null;
+  // Chosen before the thread exists; written when the first send creates it.
+  private pendingModel: string | null = null;
 
   constructor(
     readonly storyId: string,
@@ -285,9 +291,30 @@ export class AssistantThreadSession {
   async ensureThread(): Promise<AssistantThread> {
     const existing = this.thread ?? (await this.loadExisting());
     if (existing) return existing;
-    this.thread = await this.repository.createThread(this.storyId);
+    this.thread = this.pendingModel
+      ? await this.repository.createThread(
+          this.storyId,
+          undefined,
+          this.pendingModel,
+        )
+      : await this.repository.createThread(this.storyId);
     this.existing = Promise.resolve(this.thread);
     return this.thread;
+  }
+
+  /** Save the writer's model choice on the thread; null means the default. */
+  async setModel(model: string | null): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingModel = model;
+      return;
+    }
+    if ((thread.model ?? null) === model) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      model: model ?? "",
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
   }
 
   async threadId(): Promise<string> {

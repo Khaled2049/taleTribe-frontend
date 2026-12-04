@@ -9,6 +9,8 @@ export interface AssistantThread {
   title: string;
   revision: number;
   archivedAt?: Date;
+  /** The writer's chosen model, "provider/model"; null for the platform default. */
+  model?: string | null;
   messageCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -112,10 +114,11 @@ export class AssistantThreadRepo {
   async createThread(
     storyId: string,
     title?: string,
+    model?: string | null,
   ): Promise<AssistantThread> {
     const thread = await request<ApiAssistantThread>(this.base(storyId), {
       method: "POST",
-      body: title ? { title } : {},
+      body: { ...(title ? { title } : {}), ...(model ? { model } : {}) },
       auth: "required",
       label: "Assistant thread request",
     });
@@ -134,7 +137,8 @@ export class AssistantThreadRepo {
   async updateThread(
     storyId: string,
     thread: AssistantThread,
-    patch: { title?: string; archived?: boolean },
+    /** `model: ""` clears the choice back to the platform default. */
+    patch: { title?: string; archived?: boolean; model?: string },
   ): Promise<AssistantThread> {
     const revision =
       this.revisions.get(`thread:${thread.id}`) ?? thread.revision;
