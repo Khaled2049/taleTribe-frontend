@@ -85,6 +85,60 @@ describe("assistant approval continuation", () => {
   });
 });
 
+function messageText(body: Record<string, unknown>): string {
+  const message = body.message as { parts: { text: string }[] };
+  return message.parts[0].text;
+}
+
+describe("plan approval continuation", () => {
+  const plan = {
+    title: "Mara finds the letter",
+    targetWords: 600,
+    beats: [{ summary: "She opens the drawer." }],
+    chapter: "One",
+    boundChapter: { id: "chapter-1", label: "Chapter 1: One" },
+  };
+  const message = {
+    role: "assistant",
+    status: { type: "requires-action", reason: "tool-calls" },
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call-plan",
+        toolName: "propose_scene_plan",
+        args: plan,
+        argsText: JSON.stringify(plan),
+        result: { proposalId: "proposal-9" },
+      },
+      {
+        type: "tool-call",
+        toolCallId: "apply-9",
+        toolName: "draft_scene_plan",
+        args: { proposalId: "proposal-9" },
+        argsText: '{"proposalId":"proposal-9"}',
+        approval: { id: "approval-9", approved: true },
+      },
+    ],
+    metadata: { custom: { novelsync: { runId: "run-1" } } },
+  } as unknown as ThreadMessage;
+
+  it("sends the plan as the writer edited it, beside the original", () => {
+    const ledger = new EditorActionLedger();
+    const edited = { ...plan, beats: [{ summary: "She burns it." }] };
+    ledger.resolve("approval-9", { decision: "approved", plan: edited });
+    expect(continuationForMessage(message, ledger)).toEqual({
+      kind: "plan_approval",
+      previousRunId: "run-1",
+      approvalId: "approval-9",
+      toolCallId: "apply-9",
+      proposalId: "proposal-9",
+      decision: "approved",
+      proposal: plan,
+      plan: edited,
+    });
+  });
+});
+
 describe("local /help command", () => {
   function adapterFor(fetcher: typeof fetch, editsEnabled = true) {
     return createAssistantAdapter({
@@ -184,6 +238,47 @@ describe("local /help command", () => {
     ]);
     expect(bare.content).toEqual([
       expect.objectContaining({ text: expect.stringMatching(/^Add what/) }),
+    ]);
+  });
+
+  it("toggles plan mode for a bare /plan and plans one message with a request", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      throw new Error("stop after the request");
+    }) as unknown as typeof fetch;
+    const onPlanCommand = vi.fn(() => "Plan mode is on.");
+    let planOn = false;
+    const adapter = createAssistantAdapter({
+      storyId: "story-1",
+      activeRequest: { current: null },
+      actionLedger: new EditorActionLedger(),
+      editsEnabled: true,
+      onPlanCommand,
+      takePlanMode: () => planOn,
+      transport: {
+        endpoint: "/assistant-run/assistantRun",
+        getIdToken: async () => "firebase-token",
+        fetcher,
+      },
+    });
+
+    const [toggled] = await runAdapter(adapter, "/plan");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(toggled.content).toEqual([
+      expect.objectContaining({ text: "Plan mode is on." }),
+    ]);
+
+    await runAdapter(adapter, "/plan Mara finds the letter");
+    await runAdapter(adapter, "Write the storm");
+    planOn = true;
+    await runAdapter(adapter, "Write the storm");
+    await runAdapter(adapter, "/room why does it sag?");
+    expect(bodies.map((body) => [body.mode, messageText(body)])).toEqual([
+      ["plan", "Mara finds the letter"],
+      [undefined, "Write the storm"],
+      ["plan", "Write the storm"],
+      ["room", "why does it sag?"],
     ]);
   });
 

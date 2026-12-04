@@ -293,6 +293,18 @@ account by name (`firebase_functions_service_account` in each repo).
   models, everyone else sees models creditProxy marks `available`, priced
   relative to the platform default. creditProxy is the authority and refuses a
   model it does not offer with `model_not_available`.
+  **Plan mode** (the composer's Plan chip or `/plan`, remembered as the
+  thread's `planMode` in story-data; `/plan <request>` plans one message)
+  sends `mode: "plan"`. The run withholds edits, story changes and the
+  drafter, and offers `propose_scene_plan` instead: a chapter, title, point of
+  view, length and up to six beats, bound to the chapter by the agent. It
+  pauses on a `draft_scene_plan` approval; `ScenePlanCards.tsx` lets the writer
+  edit the plan first. Approving sends a `plan_approval` continuation carrying
+  the original plan (for linkage) and the edited one, and the agent drafts it
+  one drafter call per beat, each a `draft_plan_beat` part the card shows as a
+  checklist. The draft stays in chat. "Add as plot event" sends an ordinary
+  message outside plan mode, so the plot event goes through the usual
+  story-change approval.
   **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
   is a private list of short facts and rules in story-data
   (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The

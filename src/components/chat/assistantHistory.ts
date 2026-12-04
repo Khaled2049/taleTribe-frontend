@@ -29,6 +29,7 @@ export type ThreadRepository = {
     storyId: string,
     title?: string,
     model?: string | null,
+    planMode?: boolean,
   ): Promise<AssistantThread>;
   listMessages(
     storyId: string,
@@ -61,7 +62,12 @@ export type ThreadRepository = {
   updateThread(
     storyId: string,
     thread: AssistantThread,
-    patch: { title?: string; archived?: boolean; model?: string },
+    patch: {
+      title?: string;
+      archived?: boolean;
+      model?: string;
+      planMode?: boolean;
+    },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
 };
@@ -235,6 +241,7 @@ export class AssistantThreadSession {
   private thread: AssistantThread | null = null;
   // Chosen before the thread exists; written when the first send creates it.
   private pendingModel: string | null = null;
+  private pendingPlanMode = false;
 
   constructor(
     readonly storyId: string,
@@ -291,13 +298,15 @@ export class AssistantThreadSession {
   async ensureThread(): Promise<AssistantThread> {
     const existing = this.thread ?? (await this.loadExisting());
     if (existing) return existing;
-    this.thread = this.pendingModel
-      ? await this.repository.createThread(
-          this.storyId,
-          undefined,
-          this.pendingModel,
-        )
-      : await this.repository.createThread(this.storyId);
+    this.thread =
+      this.pendingModel || this.pendingPlanMode
+        ? await this.repository.createThread(
+            this.storyId,
+            undefined,
+            this.pendingModel,
+            this.pendingPlanMode || undefined,
+          )
+        : await this.repository.createThread(this.storyId);
     this.existing = Promise.resolve(this.thread);
     return this.thread;
   }
@@ -312,6 +321,21 @@ export class AssistantThreadSession {
     if ((thread.model ?? null) === model) return;
     const updated = await this.repository.updateThread(this.storyId, thread, {
       model: model ?? "",
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+  }
+
+  /** Save whether this thread plans before it drafts. */
+  async setPlanMode(on: boolean): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingPlanMode = on;
+      return;
+    }
+    if (Boolean(thread.planMode) === on) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      planMode: on,
     });
     this.thread = updated;
     this.existing = Promise.resolve(updated);

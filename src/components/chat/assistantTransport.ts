@@ -5,6 +5,7 @@ import {
   type AssistantEvent,
   type EditorContext,
   type AssistantContinuation,
+  type RunMode,
 } from "@novelsync/assistant-contracts";
 import {
   assistantFailureForResponse,
@@ -27,7 +28,7 @@ export type AssistantTransportDependencies = {
 export type AssistantRunOptions = {
   continuation?: AssistantContinuation;
   /** Convene the Writers' Room for this message. */
-  mode?: "room";
+  mode?: RunMode;
 };
 
 const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);

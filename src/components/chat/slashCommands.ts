@@ -44,6 +44,14 @@ export function parseModelCommand(text: string): string | null {
   return match ? (match[1] ?? "").trim() : null;
 }
 
+export const PLAN_COMMAND = "/plan";
+
+/** The request after `/plan`, `""` for the bare command, or null otherwise. */
+export function parsePlanCommand(text: string): string | null {
+  const match = /^\/plan(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return match ? (match[1] ?? "").trim() : null;
+}
+
 export const REMEMBER_COMMAND = "/remember";
 
 /** The note after `/remember`, `""` for the bare command, or null otherwise. */
@@ -58,6 +66,11 @@ export const SLASH_COMMANDS: readonly { usage: string; summary: string }[] = [
   {
     usage: `${ROOM_COMMAND} <question>`,
     summary: "Hear from several specialists at once.",
+  },
+  {
+    usage: `${PLAN_COMMAND} [request]`,
+    summary:
+      "Turn plan mode on or off, or plan one scene before it is written.",
   },
   {
     usage: `${REMEMBER_COMMAND} [section:] <note>`,

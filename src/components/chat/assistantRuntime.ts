@@ -5,8 +5,10 @@ import {
   editorContinuationSchema,
   emptyRunState,
   entityContinuationSchema,
+  planContinuationSchema,
   proposeEditorEditSchema,
   proposeStoryChangesSchema,
+  scenePlanSchema,
   type AssistantContinuation,
 } from "@novelsync/assistant-contracts";
 import {
@@ -22,6 +24,7 @@ import {
 import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
 import {
   parseModelCommand,
+  parsePlanCommand,
   parseRememberCommand,
   parseRoomCommand,
   parseSlashCommand,
@@ -45,6 +48,13 @@ const APPROVAL_KINDS = {
     proposalSchema: proposeStoryChangesSchema,
     continuationSchema: entityContinuationSchema,
     failure: "The story change could not be resumed safely. Please retry.",
+  },
+  draft_scene_plan: {
+    kind: "plan_approval",
+    proposeTool: "propose_scene_plan",
+    proposalSchema: scenePlanSchema,
+    continuationSchema: planContinuationSchema,
+    failure: "The plan decision could not be resumed safely. Please retry.",
   },
 } as const;
 
@@ -98,10 +108,12 @@ export function continuationForMessage(
     proposalId,
     decision: action.decision,
     proposal: proposal.data,
-    // Both schemas are strict, so each gets only its own result field.
+    // Every schema is strict, so each gets only its own result field.
     ...(spec.kind === "editor_approval"
       ? { result: action.result }
-      : { results: action.results }),
+      : spec.kind === "entity_approval"
+        ? { results: action.results }
+        : { plan: action.plan }),
     feedback: action.feedback,
   }) as AssistantContinuation;
 }
@@ -129,6 +141,8 @@ export function createAssistantAdapter({
   onVoiceUpdated,
   onModelCommand,
   onRememberCommand,
+  onPlanCommand,
+  takePlanMode,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -141,6 +155,10 @@ export function createAssistantAdapter({
   onModelCommand?: (name: string) => string;
   /** Saves `/remember <note>` to story memory and returns the reply to show. */
   onRememberCommand?: (note: string) => Promise<string>;
+  /** Toggles the thread's plan mode for a bare `/plan` and returns the reply. */
+  onPlanCommand?: () => string;
+  /** Whether this send runs in plan mode; read once per send. */
+  takePlanMode?: () => boolean;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -194,12 +212,32 @@ export function createAssistantAdapter({
           return;
         }
 
+        // `/plan` toggles plan mode; `/plan <request>` plans this one message.
+        const planRequest =
+          continuation || roomQuestion !== null
+            ? null
+            : parsePlanCommand(prompt);
+        if (planRequest === "") {
+          yield buildLocalNotice(
+            onPlanCommand?.() ??
+              "Plan mode isn’t available here. Ask for the scene directly.",
+          );
+          return;
+        }
+        const planned =
+          !continuation &&
+          !roomQuestion &&
+          (planRequest !== null || (takePlanMode?.() ?? false));
+
         for await (const event of streamAssistantRun(
           storyId,
-          roomQuestion ?? prompt,
+          roomQuestion ?? planRequest ?? prompt,
           signal,
           transport,
-          { continuation, mode: roomQuestion ? "room" : undefined },
+          {
+            continuation,
+            mode: roomQuestion ? "room" : planned ? "plan" : undefined,
+          },
         )) {
           state = applyEvent(state, event);
           if (

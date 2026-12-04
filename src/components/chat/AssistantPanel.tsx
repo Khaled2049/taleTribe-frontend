@@ -22,6 +22,7 @@ import {
   ExternalLink,
   FileSearch,
   Library,
+  ListChecks,
   ListTree,
   LoaderCircle,
   MapPin,
@@ -76,6 +77,11 @@ import {
   takeAssistantPrompt,
 } from "./assistantPrompt";
 import { SpecialistViewCard } from "./SpecialistViewCard";
+import {
+  DraftPlanBeatPart,
+  DraftScenePlanCard,
+  ProposeScenePlanCard,
+} from "./ScenePlanCards";
 import { specialistView } from "./specialistView";
 import { objectValue, proposalArgs } from "./toolParts";
 import {
@@ -158,7 +164,15 @@ const AssistantPanelContext = createContext<{
   actionLedger: EditorActionLedger;
   composerAutoFocus: boolean;
   model: ModelControl;
+  plan: PlanControl;
 } | null>(null);
+
+type PlanControl = {
+  on: boolean;
+  toggle: () => void;
+  /** The next send runs outside plan mode, whatever the toggle says. */
+  skipOnce: () => void;
+};
 
 const noopSubscribe = () => () => undefined;
 const zeroVersion = () => 0;
@@ -760,6 +774,27 @@ function ApplyStoryChangesPart(props: ToolCallMessagePartProps) {
   );
 }
 
+function DraftScenePlanPart(props: ToolCallMessagePartProps) {
+  const context = useContext(AssistantPanelContext);
+  const aui = useAui();
+  const plan = context?.plan;
+  const sendOutsidePlan = useCallback(
+    (text: string) => {
+      plan?.skipOnce();
+      aui.composer().setText(text);
+      aui.composer().send();
+    },
+    [aui, plan],
+  );
+  return (
+    <DraftScenePlanCard
+      {...props}
+      ledger={context?.actionLedger}
+      sendOutsidePlan={plan ? sendOutsidePlan : undefined}
+    />
+  );
+}
+
 function PlainTextPart({ text }: TextMessagePartProps) {
   const role = useAuiState((state) => state.message.role);
   if (role === "user") {
@@ -1057,6 +1092,9 @@ function AssistantMessage() {
                   apply_editor_edit: ApplyEditorEditCard,
                   propose_story_changes: ProposeStoryChangesCard,
                   apply_story_changes: ApplyStoryChangesPart,
+                  propose_scene_plan: ProposeScenePlanCard,
+                  draft_scene_plan: DraftScenePlanPart,
+                  draft_plan_beat: DraftPlanBeatPart,
                   consult_specialist: ConsultSpecialistPart,
                 },
                 Fallback: ReadToolCard,
@@ -1195,6 +1233,7 @@ function Composer() {
   usePreparedPrompt(context?.storyId);
   const running = useAuiState((state) => state.thread.isRunning);
   const model = context?.model;
+  const plan = context?.plan;
   return (
     <>
       {model && <ModelStaleNotice model={model} />}
@@ -1209,8 +1248,30 @@ function Composer() {
           className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2 font-ui text-sm leading-6 text-ns-ink outline-none placeholder:text-ns-ink-muted"
         />
         <div className="flex items-center justify-end gap-3 px-1 pb-0.5">
-          {model && (
-            <div className="mr-auto min-w-0">
+          <div className="mr-auto flex min-w-0 items-center gap-1.5">
+            {plan && (
+              <button
+                type="button"
+                aria-pressed={plan.on}
+                data-cy="assistant-plan-toggle"
+                disabled={running}
+                onClick={plan.toggle}
+                title={
+                  plan.on
+                    ? "Plan mode: the assistant outlines a scene for your approval before writing it."
+                    : "Turn on plan mode to approve an outline before a scene is written."
+                }
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 font-ui text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                  plan.on
+                    ? "border-ns-accent bg-ns-accent-subtle text-ns-accent"
+                    : "border-ns-border text-ns-ink-secondary hover:bg-ns-surface-hover"
+                }`}
+              >
+                <ListChecks className="h-3 w-3" />
+                Plan
+              </button>
+            )}
+            {model && (
               <AssistantModelPicker
                 choices={model.choices}
                 selectedId={model.selectedId}
@@ -1219,8 +1280,8 @@ function Composer() {
                 onOpenChange={model.setPickerOpen}
                 disabled={running}
               />
-            </div>
-          )}
+            )}
+          </div>
           <ThreadPrimitive.If running={false}>
             <ComposerPrimitive.Send
               aria-label="Send message"
@@ -1370,6 +1431,27 @@ function AssistantConversation({
   modelRef.current = effective.id ?? undefined;
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
+  const [planMode, setPlanMode] = useState(false);
+  const planRef = useRef(false);
+  planRef.current = planMode;
+  const skipPlanRef = useRef(false);
+
+  const togglePlan = useCallback(() => {
+    const next = !planRef.current;
+    planRef.current = next;
+    setPlanMode(next);
+    threadSession.setPlanMode(next).catch(() => {
+      toast.error("Couldn’t save plan mode for this conversation.");
+    });
+    return next;
+  }, [threadSession]);
+  const onPlanCommand = useCallback(
+    (): string =>
+      togglePlan()
+        ? "Plan mode is on. I’ll outline a scene for your approval before writing it."
+        : "Plan mode is off. I’ll write when you ask.",
+    [togglePlan],
+  );
 
   const selectModel = useCallback(
     (id: string | null) => {
@@ -1430,6 +1512,7 @@ function AssistantConversation({
         setActiveTitle(thread?.title ?? null);
         if (thread) {
           setStoredModel(thread.model ?? null);
+          setPlanMode(Boolean(thread.planMode));
         } else {
           // A new conversation starts on the writer's last choice.
           const last = readLastModel(window.localStorage);
@@ -1456,6 +1539,14 @@ function AssistantConversation({
         editsEnabled: EDITOR_ACTIONS_PRESENTED,
         onModelCommand,
         onRememberCommand,
+        onPlanCommand,
+        takePlanMode: () => {
+          if (skipPlanRef.current) {
+            skipPlanRef.current = false;
+            return false;
+          }
+          return planRef.current;
+        },
         onVoiceUpdated: (changeId) => {
           void queryClient.invalidateQueries({
             queryKey: ["story-voice", storyId],
@@ -1487,6 +1578,7 @@ function AssistantConversation({
       endpoint,
       navigate,
       onModelCommand,
+      onPlanCommand,
       onRememberCommand,
       queryClient,
       storyId,
@@ -1566,6 +1658,16 @@ function AssistantConversation({
     }),
     [choices, effective.id, effective.stale, pickerOpen, selectModel],
   );
+  const planControl = useMemo<PlanControl>(
+    () => ({
+      on: planMode,
+      toggle: () => void togglePlan(),
+      skipOnce: () => {
+        skipPlanRef.current = true;
+      },
+    }),
+    [planMode, togglePlan],
+  );
   const panelContext = useMemo(
     () => ({
       storyId,
@@ -1573,8 +1675,16 @@ function AssistantConversation({
       actionLedger,
       composerAutoFocus,
       model: modelControl,
+      plan: planControl,
     }),
-    [actionLedger, composerAutoFocus, modelControl, navigateTo, storyId],
+    [
+      actionLedger,
+      composerAutoFocus,
+      modelControl,
+      navigateTo,
+      planControl,
+      storyId,
+    ],
   );
 
   return (

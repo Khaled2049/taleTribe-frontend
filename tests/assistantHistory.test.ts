@@ -405,6 +405,36 @@ describe("thread model choice", () => {
       "story-1",
       undefined,
       "gemini/gemini-2.5-pro",
+      undefined,
+    );
+  });
+
+  it("holds plan mode for a new thread and patches an existing one", async () => {
+    const repo = repository();
+    const fresh = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    await fresh.setPlanMode(true);
+    await fresh.threadId();
+    expect(repo.createThread).toHaveBeenCalledWith(
+      "story-1",
+      undefined,
+      null,
+      true,
+    );
+
+    const existing = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await existing.setPlanMode(false);
+    expect(repo.updateThread).not.toHaveBeenCalled();
+    await existing.setPlanMode(true);
+    expect(repo.updateThread).toHaveBeenCalledWith(
+      "story-1",
+      expect.objectContaining({ id: "thread-1" }),
+      { planMode: true },
     );
   });
 
