@@ -271,17 +271,20 @@ export class EditorBridgeStore {
     afterRevision: number,
   ): Promise<ChapterRestore> {
     const active = this.active;
-    if (!active || active.storyId !== this.storyId) return "not_open";
-    if (active.chapterId !== chapterId) return "not_open";
+    if (!active || active.storyId !== this.storyId)
+      return { status: "not_open" };
+    if (active.chapterId !== chapterId) return { status: "not_open" };
     if (sessionDirty(active) || sessionRevision(active) !== afterRevision)
-      return "conflict";
+      return { status: "conflict" };
     active.editor.commands.setContent(html, { emitUpdate: true });
     try {
       const revision = await active.flushAndWait();
       if (this.active === active) markSaved(active, revision);
-      return "restored";
+      return { status: "restored", revision };
     } catch (error) {
-      return error instanceof StoryDataConflictError ? "conflict" : "failed";
+      return {
+        status: error instanceof StoryDataConflictError ? "conflict" : "failed",
+      };
     }
   }
 
@@ -353,7 +356,11 @@ export class EditorBridgeStore {
   }
 }
 
-export type ChapterRestore = "restored" | "conflict" | "failed" | "not_open";
+export type ChapterRestore = {
+  status: "restored" | "conflict" | "failed" | "not_open";
+  /** The revision the restore was saved at, when it was. */
+  revision?: number;
+};
 
 const EditorBridgeContext = createContext<EditorBridgeStore | null>(null);
 

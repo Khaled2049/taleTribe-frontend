@@ -39,7 +39,8 @@ export type RewindDeps = {
       afterRevision: number,
     ) => Promise<ChapterRestore>;
     read: (chapterId: string) => Promise<Chapter | null>;
-    write: (chapter: Chapter, html: string) => Promise<void>;
+    /** Saves the chapter and returns the revision it was saved at. */
+    write: (chapter: Chapter, html: string) => Promise<number | undefined>;
   };
 };
 
@@ -62,11 +63,15 @@ function untouched<T extends { id: string; revision?: number }>(
   return current;
 }
 
+// Each rewind returns the revision its write left the record at, so an older
+// checkpoint of the same record can be undone next. Deletes return nothing.
+type Rewound = Promise<number | undefined>;
+
 async function rewindMemory(
   storyId: string,
   item: CheckpointItem,
   deps: RewindDeps,
-) {
+): Rewound {
   const doc = await deps.memory.get(storyId);
   untouched(doc.entries, item);
   const before = item.before as StoryMemoryEntry | null;
@@ -77,31 +82,32 @@ async function rewindMemory(
           : entry,
       )
     : doc.entries.filter((entry) => entry.id !== item.entityId);
-  await deps.memory.save(storyId, doc.revision, entries);
+  const saved = await deps.memory.save(storyId, doc.revision, entries);
+  return saved.entries.find((entry) => entry.id === item.entityId)?.revision;
 }
 
-async function rewindChapter(item: CheckpointItem, deps: RewindDeps) {
+async function rewindChapter(item: CheckpointItem, deps: RewindDeps): Rewound {
   const html = String(item.before?.html ?? "");
   const open = await deps.chapters.restoreOpen(
     item.entityId,
     html,
     item.afterRevision,
   );
-  if (open !== "not_open") {
-    if (open !== "restored") throw new Outcome(open);
-    return;
+  if (open.status !== "not_open") {
+    if (open.status !== "restored") throw new Outcome(open.status);
+    return open.revision;
   }
   const chapter = await deps.chapters.read(item.entityId);
   if (!chapter) throw new Outcome("gone");
   if (chapter.revision !== item.afterRevision) throw new Outcome("conflict");
-  await deps.chapters.write(chapter, html);
+  return deps.chapters.write(chapter, html);
 }
 
 async function rewindItem(
   storyId: string,
   item: CheckpointItem,
   deps: RewindDeps,
-): Promise<void> {
+): Rewound {
   const { world } = deps;
   const create = item.op === "create";
   switch (item.kind) {
@@ -111,38 +117,43 @@ async function rewindItem(
       return rewindMemory(storyId, item, deps);
     case "character": {
       const current = untouched(await world.getCharacters(storyId), item);
-      if (create)
-        return world.deleteCharacter(storyId, current.id, current.revision);
-      await world.updateCharacter(storyId, {
+      if (create) {
+        await world.deleteCharacter(storyId, current.id, current.revision);
+        return;
+      }
+      const saved = await world.updateCharacter(storyId, {
         ...(item.before as unknown as Character),
         revision: current.revision,
       });
-      return;
+      return saved.revision;
     }
     case "place": {
       const current = untouched(await world.getPlaces(storyId), item);
-      if (create)
-        return world.deletePlace(storyId, current.id, current.revision);
-      await world.updatePlace(storyId, {
+      if (create) {
+        await world.deletePlace(storyId, current.id, current.revision);
+        return;
+      }
+      const saved = await world.updatePlace(storyId, {
         ...(item.before as unknown as Place),
         revision: current.revision,
       });
-      return;
+      return saved.revision;
     }
     case "plot": {
       const current = untouched(await world.getPlots(storyId), item);
       if (create) {
         // Deleting the line would take events the writer added since with it.
         if (current.events.length > 0) throw new Outcome("conflict");
-        return world.deletePlot(storyId, current.id, current.revision);
+        await world.deletePlot(storyId, current.id, current.revision);
+        return;
       }
       const before = item.before as unknown as PlotLine;
-      await world.updatePlotMeta(storyId, {
+      const saved = await world.updatePlotMeta(storyId, {
         ...current,
         name: before.name,
         description: before.description,
       });
-      return;
+      return saved.revision;
     }
     case "event": {
       const lines = await world.getPlots(storyId);
@@ -153,18 +164,29 @@ async function rewindItem(
         await world.deleteEvent(storyId, line.id, current.id, current.revision);
         return;
       }
-      await world.updateEvent(storyId, line.id, {
+      const saved = await world.updateEvent(storyId, line.id, {
         ...(item.before as unknown as PlotEvent),
         revision: current.revision,
       });
-      return;
+      return saved.revision;
     }
   }
+}
+
+/** The revision a record had before the turn wrote it, when the checkpoint kept it. */
+function beforeRevision(item: CheckpointItem): number | undefined {
+  const revision = item.before?.revision;
+  return typeof revision === "number" ? revision : undefined;
 }
 
 /**
  * Undo checkpoints newest first, each item newest first. A record changed
  * since the turn wrote it is reported as a conflict and left alone.
+ *
+ * Undoing a write saves the record again, at a new revision. When an older
+ * checkpoint wrote the revision the newer one started from, nothing else
+ * touched the record between them, so the older one is checked against the
+ * revision this rewind left rather than the one it recorded.
  */
 export async function rewindCheckpoints(
   storyId: string,
@@ -176,6 +198,8 @@ export async function rewindCheckpoints(
   ) => Promise<void>,
 ): Promise<ItemOutcome[]> {
   const outcomes: ItemOutcome[] = [];
+  // Per record: the revision the last undo left, and the revision it restored.
+  const chain = new Map<string, { revision: number; restored?: number }>();
   const ordered = [...checkpoints]
     .filter((checkpoint) => !checkpoint.rewoundAt)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -183,9 +207,18 @@ export async function rewindCheckpoints(
     const results: RewindResult[] = [];
     for (let index = checkpoint.items.length - 1; index >= 0; index -= 1) {
       const item = checkpoint.items[index];
+      const key = `${item.kind}:${item.entityId}`;
+      const link = chain.get(key);
+      const expected =
+        link && link.restored === item.afterRevision
+          ? { ...item, afterRevision: link.revision }
+          : item;
+      chain.delete(key);
       let status: RewindStatus = "restored";
       try {
-        await rewindItem(storyId, item, deps);
+        const revision = await rewindItem(storyId, expected, deps);
+        if (revision !== undefined)
+          chain.set(key, { revision, restored: beforeRevision(item) });
       } catch (error) {
         status =
           error instanceof Outcome

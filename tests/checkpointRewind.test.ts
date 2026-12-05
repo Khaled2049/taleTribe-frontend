@@ -17,6 +17,7 @@ import {
   rewindSummary,
   type RewindDeps,
 } from "@/components/chat/checkpointRewind";
+import type { ChapterRestore } from "@/components/editor/EditorBridge";
 
 const mina: Character = {
   id: "char-1",
@@ -72,12 +73,21 @@ function deps(overrides: Partial<RewindDeps["world"]> = {}) {
     save: vi.fn(async () => ({ storyId: "s", revision: 4, entries: [] })),
   };
   const chapters = {
-    restoreOpen: vi.fn(async () => "not_open" as const),
+    restoreOpen: vi.fn(
+      async (
+        _chapterId: string,
+        _html: string,
+        _afterRevision: number,
+      ): Promise<ChapterRestore> => ({ status: "not_open" }),
+    ),
     read: vi.fn(
       async (): Promise<Chapter | null> =>
         ({ id: "ch1", revision: 8, title: "One" }) as Chapter,
     ),
-    write: vi.fn(async () => undefined),
+    write: vi.fn(
+      async (_chapter: Chapter, _html: string): Promise<number | undefined> =>
+        9,
+    ),
   };
   return { world, memory, chapters } as unknown as RewindDeps & {
     world: typeof world;
@@ -231,6 +241,104 @@ describe("rewinding checkpoints", () => {
       "<p>Old</p>",
     );
     expect(d.memory.save).toHaveBeenCalledWith("s", 3, []);
+  });
+
+  describe("two turns that edited the same chapter", () => {
+    // Revision 1 -> 2 in the first turn, 2 -> 3 in the second.
+    const edit = (afterRevision: number, html: string): CheckpointItem => ({
+      kind: "chapter",
+      op: "update",
+      entityId: "ch1",
+      label: "One",
+      before: { html, revision: afterRevision - 1 },
+      afterRevision,
+    });
+    const turns = [
+      checkpoint("c1", "1", [edit(2, "<p>First</p>")]),
+      checkpoint("c2", "2", [edit(3, "<p>Second</p>")]),
+    ];
+
+    it("rewinds both, checking the older against the revision the undo left", async () => {
+      const d = deps();
+      let revision = 3;
+      d.chapters.read.mockImplementation(
+        async () => ({ id: "ch1", revision, title: "One" }) as Chapter,
+      );
+      d.chapters.write.mockImplementation(async () => (revision += 1));
+      const outcomes = await rewindCheckpoints(
+        "s",
+        turns,
+        d,
+        vi.fn(async () => undefined),
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(["restored", "restored"]);
+      expect(d.chapters.write.mock.calls.map((call) => call[1])).toEqual([
+        "<p>Second</p>",
+        "<p>First</p>",
+      ]);
+    });
+
+    it("does the same through the open editor", async () => {
+      const d = deps();
+      let revision = 3;
+      d.chapters.restoreOpen.mockImplementation(
+        async (
+          _id: string,
+          _html: string,
+          after: number,
+        ): Promise<ChapterRestore> => {
+          if (after !== revision) return { status: "conflict" };
+          revision += 1;
+          return { status: "restored", revision };
+        },
+      );
+      const outcomes = await rewindCheckpoints(
+        "s",
+        turns,
+        d,
+        vi.fn(async () => undefined),
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(["restored", "restored"]);
+    });
+
+    it("still refuses the older one when the newer one could not be undone", async () => {
+      const d = deps();
+      d.chapters.read.mockImplementation(
+        async () => ({ id: "ch1", revision: 5, title: "One" }) as Chapter,
+      );
+      const outcomes = await rewindCheckpoints(
+        "s",
+        turns,
+        d,
+        vi.fn(async () => undefined),
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(["conflict", "conflict"]);
+      expect(d.chapters.write).not.toHaveBeenCalled();
+    });
+
+    it("refuses the older one when someone else wrote between the turns", async () => {
+      const d = deps();
+      let revision = 3;
+      d.chapters.read.mockImplementation(
+        async () => ({ id: "ch1", revision, title: "One" }) as Chapter,
+      );
+      d.chapters.write.mockImplementation(async () => (revision += 1));
+      // The second turn started from revision 4: the writer saved revision 3.
+      const gap = [
+        checkpoint("c1", "1", [edit(2, "<p>First</p>")]),
+        checkpoint("c2", "2", [
+          { ...edit(5, "<p>Second</p>"), before: { html: "", revision: 4 } },
+        ]),
+      ];
+      revision = 5;
+      const outcomes = await rewindCheckpoints(
+        "s",
+        gap,
+        d,
+        vi.fn(async () => undefined),
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(["restored", "conflict"]);
+    });
   });
 
   it("picks the turn and every later one", () => {

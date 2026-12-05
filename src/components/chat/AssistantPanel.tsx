@@ -558,7 +558,8 @@ function ApplyEditorEditCard({
           op: "update",
           entityId: result.chapterId,
           label: captured.title || "Chapter",
-          before: { html: captured.html },
+          // The apply refuses unless the chapter is at the proposal's base.
+          before: { html: captured.html, revision: proposal.baseRevision },
           afterRevision: result.persistedRevision,
         },
       ]);
@@ -1915,18 +1916,19 @@ function AssistantConversation({
               restoreOpen: async (chapterId, html, afterRevision) =>
                 editorBridge
                   ? editorBridge.restoreChapter(chapterId, html, afterRevision)
-                  : "not_open",
+                  : { status: "not_open" },
               read: (chapterId) =>
                 storyWorkspaceRepo.getChapter(storyId, chapterId),
               write: async (chapter, html) => {
                 // Only the story id and owner stamp are read from the story.
                 const story = { id: storyId, userId: chapter.userId } as Story;
-                await storyWorkspaceRepo.updateChapter(
+                const saved = await storyWorkspaceRepo.updateChapter(
                   story,
                   chapter,
                   chapter.title,
                   html,
                 );
+                return saved.revision;
               },
             },
           },
