@@ -8,34 +8,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  formatRelativeCost,
-  type ModelChoices,
-  type PickableModel,
-} from "./assistantModels";
+import type { ModelChoices, PickableModel } from "./assistantModels";
 
-const TIER_LABELS: Record<string, string> = {
-  economy: "Economy",
-  fast: "Fast",
-  balanced: "Balanced",
-  quality: "Highest quality",
-  reasoning: "Reasoning",
-};
-
-function costLabel(model: PickableModel, byok: boolean): string {
-  if (byok) return "your key";
-  const cost = formatRelativeCost(model.relativeCost);
-  return cost ? `${cost} credits` : "";
-}
-
-function groupByTier(models: readonly PickableModel[]) {
-  const groups: { tier: string; models: PickableModel[] }[] = [];
+/** Models grouped under their provider, in the order providers first appear. */
+function groupByProvider(models: readonly PickableModel[]) {
+  const groups = new Map<string, PickableModel[]>();
   for (const model of models) {
-    const last = groups[groups.length - 1];
-    if (last?.tier === model.tier) last.models.push(model);
-    else groups.push({ tier: model.tier, models: [model] });
+    const group = groups.get(model.providerLabel);
+    if (group) group.push(model);
+    else groups.set(model.providerLabel, [model]);
   }
-  return groups;
+  return [...groups].map(([provider, items]) => ({ provider, models: items }));
 }
 
 /** The composer's model chip. `selectedId` null means the default model. */
@@ -58,7 +41,6 @@ export function AssistantModelPicker({
   const byId = new Map(choices.models.map((model) => [model.id, model]));
   const current = byId.get(selectedId ?? choices.defaultId ?? "");
   const defaultModel = choices.defaultId ? byId.get(choices.defaultId) : null;
-  const cost = current ? costLabel(current, choices.byok) : "";
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -70,9 +52,6 @@ export function AssistantModelPicker({
       >
         <Cpu className="h-3 w-3 shrink-0" />
         <span className="truncate">{current?.label ?? "Default model"}</span>
-        {cost && !choices.byok && (
-          <span className="shrink-0 text-ns-ink-muted">· {cost}</span>
-        )}
         <ChevronDown className="h-3 w-3 shrink-0" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -92,11 +71,11 @@ export function AssistantModelPicker({
               </span>
             </span>
           </DropdownMenuRadioItem>
-          {groupByTier(choices.models).map((group) => (
-            <div key={group.tier}>
+          {groupByProvider(choices.models).map((group) => (
+            <div key={group.provider}>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-ns-ink-muted">
-                {TIER_LABELS[group.tier] ?? group.tier}
+                {group.provider}
               </DropdownMenuLabel>
               {group.models.map((model) => (
                 <DropdownMenuRadioItem
@@ -104,18 +83,8 @@ export function AssistantModelPicker({
                   value={model.id}
                   data-cy={`assistant-model-${model.id}`}
                 >
-                  <span className="flex w-full items-baseline justify-between gap-3">
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-xs text-ns-ink">
-                        {model.label}
-                      </span>
-                      <span className="text-[10px] text-ns-ink-muted">
-                        {model.providerLabel}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[10px] text-ns-ink-muted">
-                      {costLabel(model, choices.byok)}
-                    </span>
+                  <span className="truncate text-xs text-ns-ink">
+                    {model.label}
                   </span>
                 </DropdownMenuRadioItem>
               ))}
