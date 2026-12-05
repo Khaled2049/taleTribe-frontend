@@ -8,14 +8,10 @@ import { useEarnings } from "@/hooks/useEarnings";
 import { useOwnerStories } from "@/hooks/queries/ownerStories";
 import { useStoryEarnings } from "@/hooks/queries/useStoryEarnings";
 import { useMcpAccess } from "@/hooks/useMcpAccess";
-import {
-  useAiCreditsQuery,
-  usePurchaseCredits,
-} from "@/hooks/queries/useCreditQueries";
+import { useAiCreditsQuery } from "@/hooks/queries/useCreditQueries";
 import SidebarBalanceCard from "@/components/explore/SidebarBalanceCard";
 import { useAccount, useChainId } from "wagmi";
 import { profileRepo } from "@novelsync/story-data-client";
-import { getApiErrorMessage } from "@/cloudFunctions";
 import { Button } from "@/components/ui/button";
 import { WalletConnectButton } from "@/components/web3/WalletConnectButton";
 import { WEB3_ENABLED } from "@/config/featureFlags";
@@ -38,12 +34,6 @@ const TARGET_CHAIN_NAME =
       : TARGET_CHAIN_ID === 1
         ? "Ethereum"
         : `Chain ${TARGET_CHAIN_ID}`;
-
-// Preset top-up tiers (MVP: no payment). Must match ALLOWED_CREDIT_TIERS in the
-// Firebase Function / agent service, which reject any other amount.
-const CREDIT_TIERS = [10000, 50000, 100000];
-
-const compact = new Intl.NumberFormat(undefined, { notation: "compact" });
 
 const McpAccessCard: React.FC<{ userId: string | undefined }> = ({
   userId,
@@ -92,71 +82,24 @@ const AiCreditsCard: React.FC<{ userId: string | undefined }> = ({
   userId,
 }) => {
   const { data, isLoading, isError } = useAiCreditsQuery(userId);
-  const purchase = usePurchaseCredits(userId);
-  const [justAdded, setJustAdded] = useState<number | null>(null);
-
-  const handlePurchase = (amount: number) => {
-    purchase.mutate(amount, {
-      onSuccess: () => {
-        setJustAdded(amount);
-        setTimeout(() => setJustAdded(null), 3000);
-      },
-    });
-  };
 
   return (
     <SettingsPanel title="Credits">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-heading text-3xl font-light leading-none text-ns-ink tabular-nums">
-            {isLoading
-              ? "…"
-              : isError
-                ? "—"
-                : (data?.availableCredits ?? 0).toLocaleString()}
-          </span>
-          <span className="font-ui text-xs text-ns-ink-muted">credits</span>
-        </div>
-        <div className="flex gap-1.5">
-          {CREDIT_TIERS.map((amount) => {
-            const pending = purchase.isPending && purchase.variables === amount;
-            return (
-              <Button
-                key={amount}
-                variant="outline"
-                size="sm"
-                disabled={purchase.isPending}
-                onClick={() => handlePurchase(amount)}
-                aria-label={`Add ${amount.toLocaleString()} credits`}
-                className="min-w-14 rounded-full bg-transparent px-3 font-ui text-xs tabular-nums shadow-none"
-              >
-                {pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  `+${compact.format(amount)}`
-                )}
-              </Button>
-            );
-          })}
-        </div>
+      <div className="flex items-baseline gap-1.5">
+        <span className="font-heading text-3xl font-light leading-none text-ns-ink tabular-nums">
+          {isLoading
+            ? "…"
+            : isError
+              ? "—"
+              : (data?.availableCredits ?? 0).toLocaleString()}
+        </span>
+        <span className="font-ui text-xs text-ns-ink-muted">credits</span>
       </div>
-
-      {justAdded !== null && (
-        <p className="mt-3 flex items-center gap-1.5 font-ui text-xs text-ns-success">
-          <CheckCircle2 className="h-3.5 w-3.5" /> Added{" "}
-          {justAdded.toLocaleString()}
-        </p>
-      )}
-      {purchase.isError && (
-        <p className="mt-3 font-ui text-xs text-ns-destructive">
-          {getApiErrorMessage(purchase.error, "Failed to purchase credits")}
-        </p>
-      )}
-      {isError && !purchase.isError && (
-        <p className="mt-3 font-ui text-xs text-ns-ink-muted">
-          Couldn&apos;t load your balance.
-        </p>
-      )}
+      <p className="mt-3 font-ui text-xs text-ns-ink-muted">
+        {isError
+          ? "Couldn’t load your balance."
+          : "Free credits for AI help. When they run out, add your own API key under AI Provider."}
+      </p>
     </SettingsPanel>
   );
 };

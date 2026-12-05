@@ -16,7 +16,7 @@ const SCOPES: { value: AiSuspensionScope; label: string; detail: string }[] = [
     value: "platform",
     label: "Platform AI only",
     detail:
-      "Stops AI paid for by TheTaleTribe and credit top-ups. Their own API key keeps working.",
+      "Stops AI paid for by TheTaleTribe. Their own API key keeps working.",
   },
   {
     value: "all",

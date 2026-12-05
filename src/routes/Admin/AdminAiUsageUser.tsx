@@ -39,7 +39,6 @@ const COLUMNS: UsageColumn<Row>[] = [
   ["Failed", (d) => number.format(d.failedRequests)],
   ["Credits", (d) => number.format(d.credits)],
   ["Tokens", (d) => number.format(d.promptTokens + d.completionTokens)],
-  ["Top-ups", (d) => number.format(d.purchasedCredits)],
   ["Indexing passes", (d) => number.format(d.indexingPasses)],
   [
     "Recommendation calls",
@@ -203,10 +202,6 @@ export default function AdminAiUsageUser() {
                 caption={`${number.format(dailyLimit)}+ platform requests; approximate`}
               />
               <StatTile
-                label="Credits topped up"
-                value={formatCompact(totals.purchasedCredits)}
-              />
-              <StatTile
                 label="Indexing passes"
                 value={local.data ? formatCompact(indexing) : "—"}
                 caption="Story embedding, any key"
@@ -261,25 +256,6 @@ export default function AdminAiUsageUser() {
                 />
               )}
             </div>
-
-            <h2 className="mt-10 font-heading text-2xl">Top-ups</h2>
-            {usage.data.usage.purchases.length === 0 ? (
-              <p className="mt-2 text-ns-ink-secondary">
-                No top-ups in this range.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-1 text-sm">
-                {usage.data.usage.purchases.map((purchase) => (
-                  <li key={purchase.at}>
-                    {new Date(purchase.at).toLocaleString()}:{" "}
-                    <strong className="font-semibold">
-                      {number.format(purchase.credits)}
-                    </strong>{" "}
-                    credits
-                  </li>
-                ))}
-              </ul>
-            )}
 
             <button
               type="button"
