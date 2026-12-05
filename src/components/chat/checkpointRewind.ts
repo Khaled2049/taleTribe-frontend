@@ -249,6 +249,14 @@ export function checkpointsFrom(
   );
 }
 
+/**
+ * Whether a change the rewind meant to undo is still in the story. A turn in
+ * that state must not be truncated: truncating deletes its checkpoints.
+ */
+export function rewindLeftChanges(outcomes: ItemOutcome[]): boolean {
+  return outcomes.some((o) => o.status === "conflict" || o.status === "failed");
+}
+
 export function rewindSummary(outcomes: ItemOutcome[]): string {
   if (outcomes.length === 0) return "There was nothing left to rewind.";
   const restored = outcomes.filter((o) => o.status === "restored").length;

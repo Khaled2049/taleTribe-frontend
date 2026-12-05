@@ -14,6 +14,7 @@ import {
 import {
   checkpointsFrom,
   rewindCheckpoints,
+  rewindLeftChanges,
   rewindSummary,
   type RewindDeps,
 } from "@/components/chat/checkpointRewind";
@@ -339,6 +340,14 @@ describe("rewinding checkpoints", () => {
       );
       expect(outcomes.map((o) => o.status)).toEqual(["restored", "conflict"]);
     });
+  });
+
+  it("keeps the turn while a change it meant to undo is still in the story", () => {
+    const item = updateItem;
+    expect(rewindLeftChanges([{ item, status: "restored" }])).toBe(false);
+    expect(rewindLeftChanges([{ item, status: "gone" }])).toBe(false);
+    expect(rewindLeftChanges([{ item, status: "failed" }])).toBe(true);
+    expect(rewindLeftChanges([{ item, status: "conflict" }])).toBe(true);
   });
 
   it("picks the turn and every later one", () => {

@@ -99,6 +99,7 @@ import { RewindControl, type RewindRequest } from "./RewindControl";
 import {
   checkpointsFrom,
   rewindCheckpoints,
+  rewindLeftChanges,
   rewindSummary,
 } from "./checkpointRewind";
 import { openAssistantWith } from "./assistantPrompt";
@@ -1939,7 +1940,11 @@ function AssistantConversation({
           predicate: (query) => query.queryKey.includes(storyId),
         });
         toast(rewindSummary(outcomes));
-        if (retry) {
+        if (retry && rewindLeftChanges(outcomes)) {
+          toast.error(
+            "Some changes are still in the story, so the turn was kept.",
+          );
+        } else if (retry) {
           const thread = await threadSession.truncateFrom(retry.messageKey);
           openAssistantWith({ storyId, prompt: retry.text });
           onSelect({ mode: "thread", threadId: thread.id, reload: Date.now() });
