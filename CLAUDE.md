@@ -285,6 +285,66 @@ account by name (`firebase_functions_service_account` in each repo).
   `SpecialistViewCard` above one recommendation. Only the request field enters
   room mode; the model cannot. None of these has a feature flag: they are on
   whenever the assistant is.
+  The writer can choose the assistant's model per thread, from the composer chip
+  or `/model [name]` (answered locally, no run). The choice is the thread's
+  `model` column in story-data, sent as `model` on the run request; inline tools
+  ignore it. The list comes from `getAiProviderCatalog` filtered by
+  `components/chat/assistantModels.ts`: a BYOK writer sees their own provider's
+  models, everyone else sees models creditProxy marks `available`, priced
+  relative to the platform default. creditProxy is the authority and refuses a
+  model it does not offer with `model_not_available`.
+  **Plan mode** (the composer's Plan chip or `/plan`, remembered as the
+  thread's `planMode` in story-data; `/plan <request>` plans one message)
+  sends `mode: "plan"`. The run withholds edits, story changes and the
+  drafter, and offers `propose_scene_plan` instead: a chapter, title, point of
+  view, length and up to six beats, bound to the chapter by the agent. It
+  pauses on a `draft_scene_plan` approval; `ScenePlanCards.tsx` lets the writer
+  edit the plan first. Approving sends a `plan_approval` continuation carrying
+  the original plan (for linkage) and the edited one, and the agent drafts it
+  one drafter call per beat, each a `draft_plan_beat` part the card shows as a
+  checklist. The draft stays in chat. "Add as plot event" sends an ordinary
+  message outside plan mode, so the plot event goes through the usual
+  story-change approval.
+  **Checkpoints and rewind.** After an approved editor edit or story change
+  saves, the card posts a checkpoint to story-data
+  (`/assistant-threads/{id}/checkpoints`): each record it wrote, as it was
+  before (whole chapter HTML for an edit, null for a create) and its revision
+  after. `storyChangeApply`'s `record` option and the editor bridge's capture
+  callback supply them. The Rewind action on an assistant message
+  (`RewindControl.tsx`) undoes that turn and every later one, newest first,
+  in `checkpointRewind.ts`: each record is re-read and restored only if it is
+  still at the recorded revision, otherwise reported as a conflict, because
+  the worldbuilding repo's `rev()` would otherwise send a newer revision it
+  saw this session. An open chapter is restored through the editor. "Take
+  this turn back" also truncates the thread from the writer's message and
+  puts it back in the composer. Voice-profile changes are not checkpointed;
+  the Voice page has its own undo.
+  **Edit modes** (the composer's mode chip or `/mode ask|auto|read`, stored
+  as the thread's `editMode` and sent on every run). *Read only* is enforced
+  by the agent, which withholds every proposal tool and the voice tool; a run
+  also refuses any tool call it did not offer. *Auto* is decided here, since
+  the browser is what writes: the editor card applies an edit without a click
+  only if `editMode.ts`'s `autoApplyEligible` allows it (one replacement of at
+  most 600 characters each way, in the open chapter, not released, bridge
+  checks passing), then records its checkpoint as usual. Story changes and
+  memory always ask.
+  **Context meter, `/compact`, `/clear`.** The composer shows how full the
+  context is: the newest reply's `usage.lastPromptTokens` (the last model
+  call's prompt, not the run's sum) against the selected model's
+  `contextWindow` from the catalog; at 70% it suggests `/compact`. `/compact`
+  sends `mode: "compact"`: the agent summarises the messages after the current
+  summary in one tool-free call and stores it on the thread in story-data
+  (`summary`, `summaryThrough`); later runs send the summary plus the turns
+  after it, and never replay `/compact` exchanges. `/clear` opens a new
+  conversation locally; story memory is per story, so it carries over.
+  **Story memory** (`/create/:storyId/memory`, `routes/Story/StoryMemory.tsx`)
+  is a private list of short facts and rules in story-data
+  (`/v1/stories/{id}/memory`, sections rules/world/timeline/style/notes). The
+  agents read it on every run and give it to specialists. The assistant can
+  only suggest entries, as `memory.create`/`memory.update` changes inside
+  `propose_story_changes`, applied by `storyChangeApply.ts` after approval;
+  `/remember [section:] <note>` saves one directly with no run
+  (`lib/storyMemory.ts`). Limits are KEEP IN SYNC with story-data.
 - **New-story wizard**: `CoWriteWizard` calls the `enhanceWizardInput` Function. It takes no story id. The in-editor next-line, enhance, brainstorm, story-choices and summarize features were removed; do not add an AI endpoint that has agents load a story by id without an `ownerId` check.
 - **Daily quota**: UI display uses `VITE_MAX_AI_USAGE` (default 100) and user profile fields (`aiUsage`, `lastAiUsageDate`). Server-side enforcement is in `functions/src/aiSettings.ts` (`checkAiAccess` → `consumePlatformDailyQuota`), controlled by `MAX_AI_USAGE` env var. Keep `VITE_MAX_AI_USAGE` aligned with `MAX_AI_USAGE`. BYOK users bypass quota.
 - **AI suspension**: admins can turn one member's AI off from Admin → AI usage → the member's page (`setAiSuspension`, stored in `aiSuspensions/{uid}`, Admin SDK only). `describeAiAccess` checks it, so every AI endpoint and the assistant refuse with 403; scope `platform` leaves the member's own key working, `all` does not. Top-ups and recommendation explanations refuse under either scope. Story indexing (taleTribe-agents) is not covered; it has its own daily ceiling. A new AI endpoint must go through `checkAiAccess` or `describeAiAccess` to honour it.

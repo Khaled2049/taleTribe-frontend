@@ -113,7 +113,20 @@ export const STORY_CHANGE_OPERATIONS = [
   "plot.update",
   "event.create",
   "event.update",
+  "memory.create",
+  "memory.update",
 ] as const;
+
+// KEEP IN SYNC with MEMORY_SECTIONS / MAX_MEMORY_ENTRY_CHARS in
+// taleTribe-agents assistant/protocol.py and story-data story_memory.go.
+export const MEMORY_SECTIONS = [
+  "rules",
+  "world",
+  "timeline",
+  "style",
+  "notes",
+] as const;
+const MAX_MEMORY_ENTRY_CHARS = 500;
 
 const entityProse = z.string().min(1).max(LIMITS.entityProseChars);
 
@@ -150,6 +163,8 @@ export const storyChangeFieldsSchema = z
     locationId: z.string().min(1).max(LIMITS.idChars),
     notes: entityProse,
     chapter: z.string().min(1).max(LIMITS.entityNameChars),
+    text: z.string().min(1).max(MAX_MEMORY_ENTRY_CHARS),
+    section: z.enum(MEMORY_SECTIONS),
   })
   .partial()
   .strict();
@@ -166,7 +181,7 @@ type StoryChangeField = keyof z.infer<typeof storyChangeFieldsSchema>;
 
 // KEEP IN SYNC with STORY_CHANGE_FIELDS in taleTribe-agents assistant/protocol.py.
 export const STORY_CHANGE_FIELDS_BY_KIND: Record<
-  "character" | "place" | "plot" | "event",
+  "character" | "place" | "plot" | "event" | "memory",
   readonly StoryChangeField[]
 > = {
   character: [
@@ -200,6 +215,7 @@ export const STORY_CHANGE_FIELDS_BY_KIND: Record<
     "notes",
     "chapter",
   ],
+  memory: ["text", "section"],
 };
 
 export const storyChangeSchema = z
@@ -276,6 +292,49 @@ export const entityContinuationSchema = z
   })
   .strict();
 
+export const planBeatSchema = z
+  .object({ summary: z.string().trim().min(1).max(LIMITS.planBeatChars) })
+  .strict();
+
+/** A scene plan as the agent bound it: `chapter` as written, and its binding. */
+export const scenePlanSchema = z
+  .object({
+    title: z.string().trim().min(1).max(LIMITS.planTitleChars),
+    pointOfView: z
+      .string()
+      .trim()
+      .min(1)
+      .max(LIMITS.entityShortChars)
+      .optional(),
+    targetWords: z
+      .number()
+      .int()
+      .min(LIMITS.planMinWords)
+      .max(LIMITS.planMaxWords),
+    beats: z.array(planBeatSchema).min(1).max(LIMITS.planBeats),
+    notes: z.string().trim().min(1).max(LIMITS.planNotesChars).optional(),
+    chapter: z.string().min(1).max(LIMITS.entityNameChars),
+    boundChapter: boundReferenceSchema.extend({
+      id: z.string().min(1).max(LIMITS.idChars),
+    }),
+  })
+  .strict();
+
+// `proposal` is the plan as proposed, for linkage; `plan` is what to draft.
+export const planContinuationSchema = z
+  .object({
+    kind: z.literal("plan_approval"),
+    previousRunId: z.string().min(1).max(LIMITS.idChars),
+    approvalId: z.string().min(1).max(LIMITS.idChars),
+    toolCallId: z.string().min(1).max(LIMITS.idChars),
+    proposalId: z.string().min(1).max(LIMITS.idChars),
+    decision: z.enum(["approved", "rejected", "revision_requested"]),
+    proposal: scenePlanSchema,
+    plan: scenePlanSchema.optional(),
+    feedback: z.string().min(1).max(LIMITS.summaryChars).optional(),
+  })
+  .strict();
+
 export const editorContextSchema = z
   .object({
     chapterId: z.string().min(1).max(LIMITS.idChars).nullable().optional(),
@@ -304,6 +363,15 @@ export const userMessageSchema = z
   })
   .strict();
 
+// KEEP IN SYNC with MODEL_ID_PATTERN in taleTribe-agents assistant/protocol.py.
+export const MODEL_ID_PATTERN =
+  /^(gemini|anthropic|openai)\/[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+export const modelIdSchema = z.string().max(120).regex(MODEL_ID_PATTERN);
+
+// KEEP IN SYNC with story-data's assistantEditModes and the agents' RunRequest.
+export const EDIT_MODES = ["ask", "auto", "read_only"] as const;
+export type EditMode = (typeof EDIT_MODES)[number];
+
 export const runRequestSchema = z
   .object({
     v: z.literal(ASSISTANT_PROTOCOL_VERSION),
@@ -314,11 +382,19 @@ export const runRequestSchema = z
     editorContext: editorContextSchema.nullable().optional(),
     // Entity first: the editor schema defaults a missing `kind`.
     continuation: z
-      .union([entityContinuationSchema, editorContinuationSchema])
+      .union([
+        planContinuationSchema,
+        entityContinuationSchema,
+        editorContinuationSchema,
+      ])
       .nullable()
       .optional(),
     // Writers' Room: several specialists on purpose, each shown as a card.
-    mode: z.literal("room").optional(),
+    // "plan" outlines a scene for approval before anything is written.
+    mode: z.enum(["room", "plan", "compact"]).optional(),
+    model: modelIdSchema.nullable().optional(),
+    // Only "read_only" changes the run; "auto" is applied by the browser.
+    editMode: z.enum(EDIT_MODES).optional(),
   })
   .strict();
 
@@ -335,7 +411,11 @@ export type StoryChange = z.infer<typeof storyChangeSchema>;
 export type ProposeStoryChangesArgs = z.infer<typeof proposeStoryChangesSchema>;
 export type StoryChangeResult = z.infer<typeof storyChangeResultSchema>;
 export type EntityContinuation = z.infer<typeof entityContinuationSchema>;
-export type AssistantContinuation = EditorContinuation | EntityContinuation;
+export type ScenePlan = z.infer<typeof scenePlanSchema>;
+export type PlanContinuation = z.infer<typeof planContinuationSchema>;
+export type AssistantContinuation =
+  EditorContinuation | EntityContinuation | PlanContinuation;
+export type RunMode = "room" | "plan" | "compact";
 export type UserMessage = RunContract.UserMessage;
 export type RunRequest = GeneratedRunRequest;
 
@@ -347,7 +427,9 @@ export function buildRunRequest(input: {
   threadId?: string;
   editorContext?: EditorContext;
   continuation?: AssistantContinuation;
-  mode?: "room";
+  mode?: RunMode;
+  model?: string;
+  editMode?: EditMode;
 }): RunRequest {
   return runRequestSchema.parse({
     v: ASSISTANT_PROTOCOL_VERSION,
@@ -358,5 +440,7 @@ export function buildRunRequest(input: {
     editorContext: input.editorContext,
     continuation: input.continuation,
     mode: input.mode,
+    model: input.model,
+    editMode: input.editMode,
   }) as RunRequest;
 }

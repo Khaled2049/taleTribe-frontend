@@ -51,6 +51,11 @@ export {
   type AssistantMessageStatus,
   type AssistantThread,
   type AssistantThreadPage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type CheckpointKind,
+  type RewindResult,
+  type RewindStatus,
 } from "./repos/AssistantThreadRepo.js";
 export {
   PEOPLE_PAGE_SIZE,
@@ -84,6 +89,14 @@ export {
   type StoryPointOfView,
   type StoryTense,
 } from "./repos/StoryVoiceRepo.js";
+export {
+  storyMemoryRepo,
+  STORY_MEMORY_SECTIONS,
+  STORY_MEMORY_LIMITS,
+  type StoryMemory,
+  type StoryMemoryEntry,
+  type StoryMemorySection,
+} from "./repos/StoryMemoryRepo.js";
 export {
   storyWorldbuildingRepo,
   StoryWorldbuildingRepo,

@@ -11,7 +11,11 @@ import {
   type AssistantThread,
   type AssistantThreadPage,
   type AssistantMessagePage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type RewindResult,
 } from "@novelsync/story-data-client";
+import type { EditMode } from "@novelsync/assistant-contracts";
 
 const STORAGE_VERSION = 1;
 const PAGE_SIZE = 100;
@@ -25,7 +29,12 @@ export type ThreadRepository = {
     cursor?: string,
     limit?: number,
   ): Promise<AssistantThreadPage>;
-  createThread(storyId: string, title?: string): Promise<AssistantThread>;
+  createThread(
+    storyId: string,
+    title?: string,
+    model?: string | null,
+    planMode?: boolean,
+  ): Promise<AssistantThread>;
   listMessages(
     storyId: string,
     threadId: string,
@@ -57,22 +66,49 @@ export type ThreadRepository = {
   updateThread(
     storyId: string,
     thread: AssistantThread,
-    patch: { title?: string; archived?: boolean },
+    patch: {
+      title?: string;
+      archived?: boolean;
+      model?: string;
+      planMode?: boolean;
+      editMode?: "ask" | "auto" | "read_only";
+    },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
+  listCheckpoints(
+    storyId: string,
+    threadId: string,
+  ): Promise<AssistantCheckpoint[]>;
+  createCheckpoint(
+    storyId: string,
+    threadId: string,
+    input: { messageKey: string; approvalId: string; items: CheckpointItem[] },
+  ): Promise<AssistantCheckpoint>;
+  markRewound(
+    storyId: string,
+    threadId: string,
+    checkpointId: string,
+    results: RewindResult[],
+  ): Promise<AssistantCheckpoint>;
+  truncateThread(
+    storyId: string,
+    threadId: string,
+    fromMessageKey: string,
+  ): Promise<AssistantThread>;
 };
 
 export type ConversationTarget =
   | { mode: "latest" }
   | { mode: "new"; nonce: number }
-  | { mode: "thread"; threadId: string };
+  // `reload` remounts the same thread, e.g. after its tail was cut.
+  | { mode: "thread"; threadId: string; reload?: number };
 
 export function conversationKey(target: ConversationTarget): string {
   switch (target.mode) {
     case "new":
       return `new:${target.nonce}`;
     case "thread":
-      return `thread:${target.threadId}`;
+      return `thread:${target.threadId}${target.reload ? `:${target.reload}` : ""}`;
     default:
       return "latest";
   }
@@ -229,6 +265,10 @@ function serialize(item: ExportedMessageRepositoryItem) {
 export class AssistantThreadSession {
   private existing: Promise<AssistantThread | null> | null = null;
   private thread: AssistantThread | null = null;
+  // Chosen before the thread exists; written when the first send creates it.
+  private pendingModel: string | null = null;
+  private pendingPlanMode = false;
+  private pendingEditMode: EditMode = "ask";
 
   constructor(
     readonly storyId: string,
@@ -285,9 +325,106 @@ export class AssistantThreadSession {
   async ensureThread(): Promise<AssistantThread> {
     const existing = this.thread ?? (await this.loadExisting());
     if (existing) return existing;
-    this.thread = await this.repository.createThread(this.storyId);
+    this.thread =
+      this.pendingModel || this.pendingPlanMode
+        ? await this.repository.createThread(
+            this.storyId,
+            undefined,
+            this.pendingModel,
+            this.pendingPlanMode || undefined,
+          )
+        : await this.repository.createThread(this.storyId);
     this.existing = Promise.resolve(this.thread);
+    if (this.pendingEditMode !== "ask") {
+      // Rare enough (a mode picked before the first message) to cost a patch.
+      await this.setEditMode(this.pendingEditMode).catch(() => undefined);
+    }
     return this.thread;
+  }
+
+  /** Save how much the assistant may change in this thread without asking. */
+  async setEditMode(mode: EditMode): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingEditMode = mode;
+      return;
+    }
+    if ((thread.editMode ?? "ask") === mode) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      editMode: mode,
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+  }
+
+  /** Save the writer's model choice on the thread; null means the default. */
+  async setModel(model: string | null): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingModel = model;
+      return;
+    }
+    if ((thread.model ?? null) === model) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      model: model ?? "",
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+  }
+
+  /** Save whether this thread plans before it drafts. */
+  async setPlanMode(on: boolean): Promise<void> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) {
+      this.pendingPlanMode = on;
+      return;
+    }
+    if (Boolean(thread.planMode) === on) return;
+    const updated = await this.repository.updateThread(this.storyId, thread, {
+      planMode: on,
+    });
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+  }
+
+  async checkpoints(): Promise<AssistantCheckpoint[]> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) return [];
+    return this.repository.listCheckpoints(this.storyId, thread.id);
+  }
+
+  async recordCheckpoint(input: {
+    messageKey: string;
+    approvalId: string;
+    items: CheckpointItem[];
+  }): Promise<AssistantCheckpoint> {
+    const thread = await this.ensureThread();
+    return this.repository.createCheckpoint(this.storyId, thread.id, input);
+  }
+
+  async markRewound(
+    checkpoint: AssistantCheckpoint,
+    results: RewindResult[],
+  ): Promise<void> {
+    await this.repository.markRewound(
+      this.storyId,
+      checkpoint.threadId,
+      checkpoint.id,
+      results,
+    );
+  }
+
+  /** Delete the message with this key and everything after it. */
+  async truncateFrom(messageKey: string): Promise<AssistantThread> {
+    const thread = await this.ensureThread();
+    const updated = await this.repository.truncateThread(
+      this.storyId,
+      thread.id,
+      messageKey,
+    );
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+    return updated;
   }
 
   async threadId(): Promise<string> {

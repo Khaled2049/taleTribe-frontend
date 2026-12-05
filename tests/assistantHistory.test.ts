@@ -56,6 +56,17 @@ function repository(
       id: threadId,
       title: `Thread ${threadId}`,
     })),
+    listCheckpoints: vi.fn(async () => []),
+    createCheckpoint: vi.fn(async (_storyId, threadId, input) => ({
+      id: "checkpoint-1",
+      threadId,
+      createdAt: date.toISOString(),
+      ...input,
+    })),
+    markRewound: vi.fn(async () => {
+      throw new Error("not used");
+    }),
+    truncateThread: vi.fn(async () => ({ ...thread, revision: 2 })),
     ...overrides,
   };
 }
@@ -377,6 +388,9 @@ describe("conversationKey", () => {
   it("distinguishes every target, so switching remounts the runtime", () => {
     expect(conversationKey({ mode: "latest" })).toBe("latest");
     expect(conversationKey({ mode: "thread", threadId: "a" })).toBe("thread:a");
+    expect(
+      conversationKey({ mode: "thread", threadId: "a", reload: 2 }),
+    ).not.toBe(conversationKey({ mode: "thread", threadId: "a" }));
     expect(conversationKey({ mode: "thread", threadId: "b" })).not.toBe(
       conversationKey({ mode: "thread", threadId: "a" }),
     );
@@ -385,6 +399,81 @@ describe("conversationKey", () => {
   it("gives consecutive new conversations different keys", () => {
     expect(conversationKey({ mode: "new", nonce: 1 })).not.toBe(
       conversationKey({ mode: "new", nonce: 2 }),
+    );
+  });
+});
+
+describe("thread model choice", () => {
+  it("holds a choice until the first send creates the thread, then saves it there", async () => {
+    const repo = repository();
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    await session.setModel("gemini/gemini-2.5-pro");
+    expect(repo.createThread).not.toHaveBeenCalled();
+    expect(repo.updateThread).not.toHaveBeenCalled();
+
+    await session.threadId();
+    expect(repo.createThread).toHaveBeenCalledWith(
+      "story-1",
+      undefined,
+      "gemini/gemini-2.5-pro",
+      undefined,
+    );
+  });
+
+  it("holds plan mode for a new thread and patches an existing one", async () => {
+    const repo = repository();
+    const fresh = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    await fresh.setPlanMode(true);
+    await fresh.threadId();
+    expect(repo.createThread).toHaveBeenCalledWith(
+      "story-1",
+      undefined,
+      null,
+      true,
+    );
+
+    const existing = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await existing.setPlanMode(false);
+    expect(repo.updateThread).not.toHaveBeenCalled();
+    await existing.setPlanMode(true);
+    expect(repo.updateThread).toHaveBeenCalledWith(
+      "story-1",
+      expect.objectContaining({ id: "thread-1" }),
+      { planMode: true },
+    );
+  });
+
+  it("patches an existing thread, clears with an empty model, and skips no-op switches", async () => {
+    const repo = repository({
+      getThread: vi.fn(async () => ({ ...thread, model: "gemini/lite" })),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.setModel("gemini/lite");
+    expect(repo.updateThread).not.toHaveBeenCalled();
+
+    await session.setModel("anthropic/claude-sonnet-4-6");
+    expect(repo.updateThread).toHaveBeenLastCalledWith(
+      "story-1",
+      expect.objectContaining({ id: "thread-1" }),
+      { model: "anthropic/claude-sonnet-4-6" },
+    );
+    await session.setModel(null);
+    expect(repo.updateThread).toHaveBeenLastCalledWith(
+      "story-1",
+      expect.objectContaining({ model: "anthropic/claude-sonnet-4-6" }),
+      { model: "" },
     );
   });
 });
