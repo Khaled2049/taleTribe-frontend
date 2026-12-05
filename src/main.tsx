@@ -86,6 +86,7 @@ const GuestbookPage = lazy(() => import("./routes/Guestbook/GuestbookPage"));
 const PeopleDirectory = lazy(
   () => import("./components/guestbook/PeopleDirectory"),
 );
+const SettingsPage = lazy(() => import("./routes/Settings/SettingsPage"));
 const GuestbookSettings = lazy(
   () => import("./routes/Guestbook/GuestbookSettings"),
 );
@@ -332,6 +333,16 @@ const router = createBrowserRouter([
           <Suspense fallback={<LoadingFallback />}>
             <McpConnect />
           </Suspense>
+        ),
+      },
+      {
+        path: "/settings/:section?",
+        element: (
+          <RequireAuth>
+            <Suspense fallback={<LoadingFallback />}>
+              <SettingsPage />
+            </Suspense>
+          </RequireAuth>
         ),
       },
       {

@@ -125,7 +125,7 @@ SEOProvider                  react-helmet-async
 
 wagmi is **not** in the global stack. `Web3Boundary` (`src/contexts/Web3Boundary.tsx`)
 lazy-loads `WagmiProvider` around only the places that call wagmi hooks — the
-`/user-stories` and `/auth/complete-signup` routes, `OwnerSettings`,
+`/user-stories` and `/auth/complete-signup` routes, Settings → Account,
 `StoryTipModal` and the navbar's `WalletConnectButton` — so wagmi and viem stay
 out of the entry bundle. A new component that calls a wagmi hook must sit under
 a `Web3Boundary`, or it throws `WagmiProviderNotFoundError` at runtime; tsc

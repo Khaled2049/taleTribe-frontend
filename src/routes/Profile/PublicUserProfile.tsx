@@ -1,29 +1,24 @@
-import React, { lazy, Suspense, useRef, useState } from "react";
+import React from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowRight,
   BookMarked,
   Briefcase,
   Calendar,
-  Camera,
-  Loader2,
   MapPin,
+  Pencil,
+  Settings,
   User,
   UserX,
 } from "lucide-react";
 import { useAuthContext } from "@/contexts/AuthContext";
 import { usePublicProfile } from "@/hooks/queries/useUserQueries";
-import { EditableField } from "@/components/ui/editable-field";
 import { SEOHead } from "@/components/seo/SEOHead";
 import { APP_NAME } from "@/config/seo";
 import { useAuthorStories } from "@/hooks/queries/publishedStories";
 import { profilePath, storyPath } from "@/lib/seoPaths";
 import FollowButton from "@/components/common/FollowButton";
-import { storageService } from "@/services/StorageService";
-import { validateImageFile } from "@/utils/imageUpload";
-import { Web3Boundary } from "@/contexts/Web3Boundary";
-
-const OwnerSettings = lazy(() => import("./OwnerSettings"));
+import { settingsPath } from "@/routes/Settings/paths";
 
 const formatMemberSince = (isoDate?: string): string | null => {
   if (!isoDate) return null;
@@ -34,49 +29,14 @@ const formatMemberSince = (isoDate?: string): string | null => {
 
 const PublicUserProfile: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
-  const { user, loading: authLoading, updateProfile } = useAuthContext();
+  const { user, loading: authLoading } = useAuthContext();
   const isSelf = !!user && user.uid === userId;
 
   const { data: profile, isLoading: profileLoading } = usePublicProfile(userId);
-  // The owner already sees their stories in the settings below.
   const { data: authorStories = [] } = useAuthorStories(
     userId,
-    !!profile?.isWriter && !isSelf,
+    !!profile?.isWriter,
   );
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [photoUploading, setPhotoUploading] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-
-  const handlePhotoSelected = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    // Reset so re-selecting the same file still fires onChange.
-    e.target.value = "";
-    if (!file || !user) return;
-
-    const validationError = validateImageFile(file);
-    if (validationError) {
-      setPhotoError(validationError);
-      return;
-    }
-
-    setPhotoError(null);
-    setPhotoUploading(true);
-    try {
-      const photoURL = await storageService.uploadProfileImage(file, user.uid);
-      // updateProfile persists public fields through story-data and refreshes
-      // the public-profile query so the avatar updates immediately.
-      await updateProfile({ photoURL });
-    } catch (err) {
-      setPhotoError(
-        err instanceof Error ? err.message : "Couldn't upload photo.",
-      );
-    } finally {
-      setPhotoUploading(false);
-    }
-  };
 
   if (authLoading) {
     return (
@@ -131,79 +91,14 @@ const PublicUserProfile: React.FC = () => {
   const writingInterests =
     (isSelf && user?.writingInterests) || profile.writingInterests;
   const memberSince = formatMemberSince(profile.createdAt);
-  // Owners edit occupation/location inline below, so only show them as read-only
-  // chips for visitors. "Member since" is shown to everyone.
+  // The owner sees the page as visitors do; edits happen in settings.
   const metaItems = [
-    !isSelf && profile.occupation
-      ? { icon: Briefcase, label: profile.occupation }
-      : null,
-    !isSelf && profile.location
-      ? { icon: MapPin, label: profile.location }
-      : null,
+    occupation ? { icon: Briefcase, label: occupation } : null,
+    location ? { icon: MapPin, label: location } : null,
     memberSince
       ? { icon: Calendar, label: `Member since ${memberSince}` }
       : null,
   ].filter(Boolean) as { icon: React.ElementType; label: string }[];
-
-  const identityFields = (
-    <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
-      <EditableField
-        className="sm:col-span-2"
-        label="Username"
-        prefix="@"
-        value={username || ""}
-        onSave={(v) => updateProfile({ username: v })}
-        placeholder="username"
-        maxLength={20}
-      />
-      <EditableField
-        label="First name"
-        value={firstName || ""}
-        onSave={(v) => updateProfile({ firstName: v })}
-        placeholder="First name"
-        maxLength={50}
-      />
-      <EditableField
-        label="Last name"
-        value={lastName || ""}
-        onSave={(v) => updateProfile({ lastName: v })}
-        placeholder="Last name"
-        maxLength={50}
-      />
-      <EditableField
-        className="sm:col-span-2"
-        label="Bio"
-        value={bio || ""}
-        onSave={(v) => updateProfile({ bio: v })}
-        placeholder="A line or two about you"
-        multiline
-        maxLength={300}
-      />
-      <EditableField
-        label="Occupation"
-        value={occupation || ""}
-        onSave={(v) => updateProfile({ occupation: v })}
-        placeholder="Occupation"
-        maxLength={50}
-      />
-      <EditableField
-        label="Location"
-        value={location || ""}
-        onSave={(v) => updateProfile({ location: v })}
-        placeholder="Location"
-        maxLength={50}
-      />
-      <EditableField
-        className="sm:col-span-2"
-        label="Writes about"
-        value={writingInterests || ""}
-        onSave={(v) => updateProfile({ writingInterests: v })}
-        placeholder="Genres, themes, worlds"
-        multiline
-        maxLength={200}
-      />
-    </div>
-  );
 
   return (
     <div className="min-h-screen bg-ns-bg">
@@ -226,7 +121,7 @@ const PublicUserProfile: React.FC = () => {
 
           <div className="relative grid gap-7 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center sm:gap-9">
             <div>
-              <div className="group relative mx-auto h-28 w-28 sm:mx-0 sm:h-32 sm:w-32">
+              <div className="relative mx-auto h-28 w-28 sm:mx-0 sm:h-32 sm:w-32">
                 <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-ns-border bg-ns-surface shadow-ns-sm">
                   {photoURL ? (
                     <img
@@ -237,47 +132,8 @@ const PublicUserProfile: React.FC = () => {
                   ) : (
                     <User className="h-11 w-11 text-ns-ink-muted" />
                   )}
-
-                  {isSelf && (
-                    <>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={handlePhotoSelected}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={photoUploading}
-                        aria-label="Change profile photo"
-                        className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed"
-                      >
-                        {photoUploading ? (
-                          <Loader2 className="h-6 w-6 animate-spin" />
-                        ) : (
-                          <Camera className="h-6 w-6" />
-                        )}
-                      </button>
-                    </>
-                  )}
                 </div>
-                {isSelf && (
-                  <span className="pointer-events-none absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-ns-bg bg-ns-accent text-white transition-transform group-hover:scale-0">
-                    {photoUploading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Camera className="h-3.5 w-3.5" />
-                    )}
-                  </span>
-                )}
               </div>
-              {isSelf && photoError && (
-                <p className="mt-3 text-center font-ui text-xs text-ns-destructive sm:text-left">
-                  {photoError}
-                </p>
-              )}
             </div>
 
             <div className="min-w-0 text-center sm:text-left">
@@ -308,6 +164,25 @@ const PublicUserProfile: React.FC = () => {
                 </div>
               )}
 
+              {isSelf && (
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
+                  <Link
+                    to={settingsPath("profile")}
+                    className="inline-flex items-center gap-2 rounded-full border border-ns-border-strong px-4 py-2 font-ui text-[13px] font-semibold text-ns-ink no-underline transition-colors hover:border-ns-accent hover:text-ns-accent"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit profile
+                  </Link>
+                  <Link
+                    to={settingsPath()}
+                    className="inline-flex items-center gap-2 px-2 py-2 font-ui text-[13px] text-ns-ink-secondary no-underline transition-colors hover:text-ns-accent"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    Settings
+                  </Link>
+                </div>
+              )}
+
               {!isSelf && userId && (
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
                   <FollowButton targetId={userId} />
@@ -324,11 +199,11 @@ const PublicUserProfile: React.FC = () => {
             </div>
           </div>
 
-          {!isSelf && (profile.bio || writingInterests) && (
+          {(bio || writingInterests) && (
             <div className="mt-9 max-w-2xl border-t border-ns-border pt-7">
-              {profile.bio && (
+              {bio && (
                 <p className="font-body text-[17px] leading-relaxed text-ns-ink-secondary">
-                  {profile.bio}
+                  {bio}
                 </p>
               )}
               {writingInterests && (
@@ -369,21 +244,6 @@ const PublicUserProfile: React.FC = () => {
               ))}
             </ul>
           </section>
-        )}
-
-        {isSelf && (
-          <Suspense
-            fallback={
-              <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
-                <div className="h-96 animate-pulse rounded-ns bg-ns-surface" />
-                <div className="h-96 animate-pulse rounded-ns bg-ns-surface" />
-              </div>
-            }
-          >
-            <Web3Boundary>
-              <OwnerSettings identity={identityFields} />
-            </Web3Boundary>
-          </Suspense>
         )}
       </div>
     </div>
