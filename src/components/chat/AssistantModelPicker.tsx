@@ -1,13 +1,16 @@
-import { ChevronDown, Cpu } from "lucide-react";
+import { ChevronDown, Cpu, KeyRound } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { settingsPath } from "@/routes/Settings/paths";
 import type { ModelChoices, PickableModel } from "./assistantModels";
 
 /** Models grouped under their provider, in the order providers first appear. */
@@ -91,6 +94,25 @@ export function AssistantModelPicker({
             </div>
           ))}
         </DropdownMenuRadioGroup>
+        {!choices.byok && (
+          <>
+            <DropdownMenuSeparator />
+            {/* Platform credits cover only the models above; the rest of the
+                catalog runs on the writer's own key. */}
+            <DropdownMenuItem asChild>
+              <Link
+                to={settingsPath("ai")}
+                data-cy="assistant-model-byok-hint"
+                className="flex items-start gap-2"
+              >
+                <KeyRound className="mt-0.5 h-3 w-3 shrink-0 text-ns-ink-muted" />
+                <span className="text-[11px] leading-snug text-ns-ink-secondary">
+                  Want Claude, GPT or other Gemini models? Add your own API key
+                </span>
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
