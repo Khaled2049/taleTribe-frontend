@@ -210,6 +210,41 @@ describe("rewinding checkpoints", () => {
     expect(outcomes.map((o) => o.status)).toEqual(["gone", "conflict"]);
   });
 
+  it("keeps a checkpoint with a failed item open and retries only that item", async () => {
+    let placeAttempts = 0;
+    const d = deps({
+      deletePlace: vi.fn(async () => {
+        placeAttempts += 1;
+        if (placeAttempts === 1) throw new Error("network");
+      }),
+    });
+    const marked = vi.fn(async () => undefined);
+    const first = checkpoint("c1", "1", [updateItem, createItem]);
+    const outcomes = await rewindCheckpoints("s", [first], d, marked);
+    expect(outcomes.map((o) => o.status)).toEqual(["failed", "restored"]);
+    expect(rewindLeftChanges(outcomes)).toBe(true);
+    expect(marked).toHaveBeenLastCalledWith(first, [
+      { index: 1, status: "failed" },
+      { index: 0, status: "restored" },
+    ]);
+
+    // Story-data left it open, with the results of the first try.
+    const open = {
+      ...first,
+      rewindResults: [
+        { index: 1, status: "failed" as const },
+        { index: 0, status: "restored" as const },
+      ],
+    };
+    const retry = await rewindCheckpoints("s", [open], d, marked);
+    expect(retry.map((o) => o.status)).toEqual(["restored"]);
+    expect(d.world.updateCharacter).toHaveBeenCalledOnce();
+    expect(marked).toHaveBeenLastCalledWith(open, [
+      { index: 1, status: "restored" },
+      { index: 0, status: "restored" },
+    ]);
+  });
+
   it("removes an assistant memory entry and restores a closed chapter", async () => {
     const d = deps();
     await rewindCheckpoints(

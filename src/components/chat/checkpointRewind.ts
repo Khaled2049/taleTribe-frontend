@@ -183,6 +183,9 @@ function beforeRevision(item: CheckpointItem): number | undefined {
  * Undo checkpoints newest first, each item newest first. A record changed
  * since the turn wrote it is reported as a conflict and left alone.
  *
+ * Every item's status is sent to `markRewound`. Story-data settles the
+ * checkpoint only when none failed, so a failed item can be retried.
+ *
  * Undoing a write saves the record again, at a new revision. When an older
  * checkpoint wrote the revision the newer one started from, nothing else
  * touched the record between them, so the older one is checked against the
@@ -204,9 +207,20 @@ export async function rewindCheckpoints(
     .filter((checkpoint) => !checkpoint.rewoundAt)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   for (const checkpoint of ordered) {
+    // An earlier rewind that failed part-way left the checkpoint open. Only its
+    // failed items run again; the others keep their result.
+    const prior = new Map(
+      (checkpoint.rewindResults ?? []).map((r) => [r.index, r.status]),
+    );
     const results: RewindResult[] = [];
     for (let index = checkpoint.items.length - 1; index >= 0; index -= 1) {
       const item = checkpoint.items[index];
+      const previous = prior.get(index);
+      if (previous && previous !== "failed") {
+        results.push({ index, status: previous });
+        if (previous !== "restored") outcomes.push({ item, status: previous });
+        continue;
+      }
       const key = `${item.kind}:${item.entityId}`;
       const link = chain.get(key);
       const expected =
