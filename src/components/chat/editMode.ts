@@ -15,17 +15,18 @@ export const EDIT_MODE_REPLY: Record<EditMode, string> = {
   read_only: "Read only: I won’t propose any changes, only answer and suggest.",
 };
 
-const NAMES: Record<string, EditMode> = {
-  ask: "ask",
-  auto: "auto",
-  read: "read_only",
-  readonly: "read_only",
-  "read-only": "read_only",
-  read_only: "read_only",
-};
+// A Map, so a name like "constructor" finds nothing inherited.
+const NAMES = new Map<string, EditMode>([
+  ["ask", "ask"],
+  ["auto", "auto"],
+  ["read", "read_only"],
+  ["readonly", "read_only"],
+  ["read-only", "read_only"],
+  ["read_only", "read_only"],
+]);
 
 export function editModeFromName(name: string): EditMode | null {
-  return NAMES[name.trim().toLowerCase()] ?? null;
+  return NAMES.get(name.trim().toLowerCase()) ?? null;
 }
 
 export function nextEditMode(mode: EditMode): EditMode {

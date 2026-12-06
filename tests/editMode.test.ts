@@ -65,6 +65,8 @@ describe("/mode", () => {
     expect(editModeFromName("Read-only")).toBe("read_only");
     expect(editModeFromName("AUTO")).toBe("auto");
     expect(editModeFromName("yolo")).toBeNull();
+    for (const inherited of ["constructor", "toString", "__proto__"])
+      expect(editModeFromName(inherited)).toBeNull();
   });
 
   it("cycles ask, auto, read only", () => {
