@@ -270,6 +270,8 @@ export class AssistantThreadSession {
   private pendingModel: string | null = null;
   private pendingPlanMode = false;
   private pendingEditMode: EditMode = "ask";
+  // Settings writes share the thread's If-Match, so they run one at a time.
+  private settingsWrite: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly storyId: string,
@@ -343,49 +345,67 @@ export class AssistantThreadSession {
     return this.thread;
   }
 
+  /** Run one settings write after the last, so it sends the revision that one left. */
+  private serialize(write: () => Promise<void>): Promise<void> {
+    const run = this.settingsWrite.then(write);
+    this.settingsWrite = run.catch(() => undefined);
+    return run;
+  }
+
+  /** The edit mode as saved, for showing after a write fails. */
+  savedEditMode(): EditMode {
+    return this.thread ? (this.thread.editMode ?? "ask") : this.pendingEditMode;
+  }
+
   /** Save how much the assistant may change in this thread without asking. */
-  async setEditMode(mode: EditMode): Promise<void> {
-    const thread = this.thread ?? (await this.loadExisting());
-    if (!thread) {
-      this.pendingEditMode = mode;
-      return;
-    }
-    if ((thread.editMode ?? "ask") === mode) return;
-    const updated = await this.repository.updateThread(this.storyId, thread, {
-      editMode: mode,
+  setEditMode(mode: EditMode): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingEditMode = mode;
+        return;
+      }
+      if ((thread.editMode ?? "ask") === mode) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        editMode: mode,
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
     });
-    this.thread = updated;
-    this.existing = Promise.resolve(updated);
   }
 
   /** Save the writer's model choice on the thread; null means the default. */
-  async setModel(model: string | null): Promise<void> {
-    const thread = this.thread ?? (await this.loadExisting());
-    if (!thread) {
-      this.pendingModel = model;
-      return;
-    }
-    if ((thread.model ?? null) === model) return;
-    const updated = await this.repository.updateThread(this.storyId, thread, {
-      model: model ?? "",
+  setModel(model: string | null): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingModel = model;
+        return;
+      }
+      if ((thread.model ?? null) === model) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        model: model ?? "",
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
     });
-    this.thread = updated;
-    this.existing = Promise.resolve(updated);
   }
 
   /** Save whether this thread plans before it drafts. */
-  async setPlanMode(on: boolean): Promise<void> {
-    const thread = this.thread ?? (await this.loadExisting());
-    if (!thread) {
-      this.pendingPlanMode = on;
-      return;
-    }
-    if (Boolean(thread.planMode) === on) return;
-    const updated = await this.repository.updateThread(this.storyId, thread, {
-      planMode: on,
+  setPlanMode(on: boolean): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingPlanMode = on;
+        return;
+      }
+      if (Boolean(thread.planMode) === on) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        planMode: on,
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
     });
-    this.thread = updated;
-    this.existing = Promise.resolve(updated);
   }
 
   async checkpoints(): Promise<AssistantCheckpoint[]> {
@@ -439,15 +459,14 @@ export class AssistantThreadSession {
     if (thread.title !== DEFAULT_THREAD_TITLE) return;
     const title = titleFromMessage(text);
     if (!title) return;
-    try {
-      const renamed = await this.repository.updateThread(this.storyId, thread, {
+    await this.serialize(async () => {
+      const latest = this.thread ?? thread;
+      const renamed = await this.repository.updateThread(this.storyId, latest, {
         title,
       });
       this.thread = renamed;
       this.existing = Promise.resolve(renamed);
-    } catch {
-      return;
-    }
+    }).catch(() => undefined);
   }
 
   history(): ThreadHistoryAdapter {

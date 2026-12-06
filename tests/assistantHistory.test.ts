@@ -477,3 +477,54 @@ describe("thread model choice", () => {
     );
   });
 });
+
+describe("thread settings writes", () => {
+  it("sends each write after the last, with the revision it left", async () => {
+    const releases: Array<() => void> = [];
+    const repo = repository({
+      updateThread: vi.fn(
+        (_storyId, current: AssistantThread, patch) =>
+          new Promise<AssistantThread>((resolve) => {
+            releases.push(() =>
+              resolve({ ...current, ...patch, revision: current.revision + 1 }),
+            );
+          }),
+      ),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.loadExisting();
+    const auto = session.setEditMode("auto");
+    const readOnly = session.setEditMode("read_only");
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases[0]();
+    await auto;
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    releases[1]();
+    await readOnly;
+
+    const calls = vi.mocked(repo.updateThread).mock.calls;
+    expect(calls.map((call) => call[1].revision)).toEqual([1, 2]);
+    expect(session.savedEditMode()).toBe("read_only");
+  });
+
+  it("reports the saved mode after a write fails", async () => {
+    const repo = repository({
+      updateThread: vi.fn(async () => {
+        throw new Error("conflict");
+      }),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.loadExisting();
+    await expect(session.setEditMode("auto")).rejects.toThrow();
+    expect(session.savedEditMode()).toBe("ask");
+    // A failed write does not block the next one.
+    await expect(session.setPlanMode(true)).rejects.toThrow();
+    expect(repo.updateThread).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1631,7 +1631,15 @@ function AssistantConversation({
       editModeRef.current = mode;
       setEditModeState(mode);
       threadSession.setEditMode(mode).catch(() => {
-        toast.error("Couldn’t save the edit mode for this conversation.");
+        // Show the mode that is saved: it is the one a reopen would load.
+        if (editModeRef.current === mode) {
+          const saved = threadSession.savedEditMode();
+          editModeRef.current = saved;
+          setEditModeState(saved);
+        }
+        toast.error(
+          "Couldn’t save the edit mode for this conversation, so it stays as it was.",
+        );
       });
     },
     [threadSession],
