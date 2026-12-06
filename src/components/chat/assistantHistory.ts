@@ -20,7 +20,8 @@ import type { EditMode } from "@novelsync/assistant-contracts";
 const STORAGE_VERSION = 1;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
-const DEFAULT_THREAD_TITLE = "New conversation";
+/** story-data's title for a thread nobody has named yet. */
+export const DEFAULT_THREAD_TITLE = "New conversation";
 const MAX_TITLE_LENGTH = 60;
 
 export type ThreadRepository = {
