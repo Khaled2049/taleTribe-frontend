@@ -202,6 +202,8 @@ const AssistantPanelContext = createContext<{
     items: CheckpointItem[],
   ) => void;
   rewind: (request: RewindRequest) => Promise<void>;
+  /** Whether a message came from saved history rather than this session. */
+  isRestored: (messageKey: string) => boolean;
 } | null>(null);
 
 type EditModeControl = { mode: EditMode; cycle: () => void };
@@ -590,14 +592,16 @@ function ApplyEditorEditCard({
     respondToApproval,
   ]);
 
-  // Auto mode: a small edit in the open draft chapter saves itself. Only the
-  // newest message qualifies, so reopening an old thread never applies one.
+  // Auto mode: a small edit in the open draft chapter saves itself. Only an
+  // approval that arrived in this session qualifies: one restored from saved
+  // history, even the newest, still waits for a click.
   const isLastMessage = useAuiState((state) => state.message.isLast);
   const autoTried = useRef(false);
   const [autoApplied, setAutoApplied] = useState(false);
   const autoEligible =
     context?.editMode.mode === "auto" &&
     isLastMessage &&
+    !context.isRestored(messageKey) &&
     autoApplyEligible(proposal, {
       activeChapterId,
       released: bridge?.isActiveChapterReleased() ?? true,
@@ -1605,7 +1609,25 @@ function AssistantConversation({
     () => new AssistantThreadSession(storyId, undefined, target),
     [storyId, target],
   );
-  const history = useMemo(() => threadSession.history(), [threadSession]);
+  // Messages loaded from saved history, so a pending approval in one of them
+  // never auto-applies when the conversation is reopened.
+  const restoredRef = useRef(new Set<string>());
+  const history = useMemo(() => {
+    const adapter = threadSession.history();
+    return {
+      ...adapter,
+      load: async () => {
+        const repository = await adapter.load();
+        for (const item of repository.messages)
+          restoredRef.current.add(item.message.id);
+        return repository;
+      },
+    };
+  }, [threadSession]);
+  const isRestored = useCallback(
+    (messageKey: string) => restoredRef.current.has(messageKey),
+    [],
+  );
   const choices = useModelChoices();
   // undefined until the thread loads; null is the default model.
   const [storedModel, setStoredModel] = useState<string | null | undefined>(
@@ -1998,12 +2020,14 @@ function AssistantConversation({
       checkpoints,
       recordCheckpoint,
       rewind,
+      isRestored,
     }),
     [
       actionLedger,
       checkpoints,
       composerAutoFocus,
       editModeControl,
+      isRestored,
       modelControl,
       navigateTo,
       planControl,
