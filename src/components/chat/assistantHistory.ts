@@ -469,27 +469,43 @@ export class AssistantThreadSession {
     }).catch(() => undefined);
   }
 
+  /** Every stored message of the thread, in sequence order, across reply branches. */
+  private async allMessages(
+    thread: AssistantThread,
+  ): Promise<AssistantMessage[]> {
+    const messages: AssistantMessage[] = [];
+    let cursor: string | undefined;
+    for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
+      const page = await this.repository.listMessages(
+        this.storyId,
+        thread.id,
+        cursor,
+        PAGE_SIZE,
+      );
+      messages.push(...page.messages);
+      if (!page.nextCursor) return messages;
+      cursor = page.nextCursor;
+    }
+    throw new Error("Assistant history exceeded the pagination safety limit.");
+  }
+
+  /**
+   * The keys of the stored message with this key and of every later one, on
+   * any reply branch: exactly the messages `truncateFrom` deletes.
+   */
+  async messageKeysFrom(messageKey: string): Promise<string[]> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) return [];
+    const keys = (await this.allMessages(thread))
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((message) => message.idempotencyKey);
+    const start = keys.indexOf(messageKey);
+    return start < 0 ? [] : keys.slice(start);
+  }
+
   history(): ThreadHistoryAdapter {
     const persisted = new Map<string, AssistantMessage>();
-
-    const loadAll = async (thread: AssistantThread) => {
-      const messages: AssistantMessage[] = [];
-      let cursor: string | undefined;
-      for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
-        const page = await this.repository.listMessages(
-          this.storyId,
-          thread.id,
-          cursor,
-          PAGE_SIZE,
-        );
-        messages.push(...page.messages);
-        if (!page.nextCursor) return messages;
-        cursor = page.nextCursor;
-      }
-      throw new Error(
-        "Assistant history exceeded the pagination safety limit.",
-      );
-    };
+    const loadAll = (thread: AssistantThread) => this.allMessages(thread);
 
     const findPersisted = async (
       localMessageId: string,

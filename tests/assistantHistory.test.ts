@@ -528,3 +528,32 @@ describe("thread settings writes", () => {
     expect(repo.updateThread).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("message range for truncation", () => {
+  it("lists the stored keys from a message on, across reply branches", async () => {
+    const stored = (key: string, sequence: number) =>
+      ({ idempotencyKey: key, sequence }) as AssistantMessage;
+    const repo = repository({
+      listMessages: vi.fn(async () => ({
+        // a2 and a2-retry answer u2 on two branches.
+        messages: [
+          stored("u1", 1),
+          stored("a1", 2),
+          stored("u2", 3),
+          stored("a2", 4),
+          stored("a2-retry", 5),
+        ],
+      })),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    expect(await session.messageKeysFrom("u2")).toEqual([
+      "u2",
+      "a2",
+      "a2-retry",
+    ]);
+    expect(await session.messageKeysFrom("missing")).toEqual([]);
+  });
+});

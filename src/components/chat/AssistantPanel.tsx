@@ -73,6 +73,7 @@ import {
 } from "./assistantModels";
 import { useModelChoices } from "./useModelChoices";
 import {
+  StoryDataConflictError,
   storyMemoryRepo,
   storyWorkspaceRepo,
   storyWorldbuildingRepo,
@@ -1936,8 +1937,16 @@ function AssistantConversation({
 
   const rewind = useCallback(
     async ({ messageKey, messageKeys, retry }: RewindRequest) => {
-      const targets = checkpointsFrom(checkpoints, messageKeys, messageKey);
       try {
+        // Taking a turn back truncates every stored message from the writer's
+        // one, on hidden reply branches too, so it rewinds that same range.
+        const targets = retry
+          ? checkpointsFrom(
+              await threadSession.checkpoints(),
+              await threadSession.messageKeysFrom(retry.messageKey),
+              retry.messageKey,
+            )
+          : checkpointsFrom(checkpoints, messageKeys, messageKey);
         const outcomes = await rewindCheckpoints(
           storyId,
           targets,
@@ -1971,12 +1980,23 @@ function AssistantConversation({
           predicate: (query) => query.queryKey.includes(storyId),
         });
         toast(rewindSummary(outcomes));
-        if (retry && rewindLeftChanges(outcomes)) {
+        const kept = () =>
           toast.error(
             "Some changes are still in the story, so the turn was kept.",
           );
+        if (retry && rewindLeftChanges(outcomes)) {
+          kept();
         } else if (retry) {
-          const thread = await threadSession.truncateFrom(retry.messageKey);
+          let thread: Awaited<ReturnType<typeof threadSession.truncateFrom>>;
+          try {
+            thread = await threadSession.truncateFrom(retry.messageKey);
+          } catch (error) {
+            // Story-data refuses while a checkpoint in the range is still open.
+            if (!(error instanceof StoryDataConflictError)) throw error;
+            kept();
+            setCheckpoints(await threadSession.checkpoints());
+            return;
+          }
           openAssistantWith({ storyId, prompt: retry.text });
           onSelect({ mode: "thread", threadId: thread.id, reload: Date.now() });
           return;
