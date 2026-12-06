@@ -37,12 +37,17 @@ export default function StoryMemory() {
     queryFn: ({ signal }) => storyMemoryRepo.get(storyId!, signal),
     enabled: Boolean(storyId),
   });
-  const [draft, setDraft] = useState<StoryMemoryEntry[] | null>(null);
+  // The draft keeps the revision it was made from, so a save after memory
+  // changed elsewhere is refused rather than overwriting that change.
+  const [draft, setDraft] = useState<{
+    revision: number;
+    entries: StoryMemoryEntry[];
+  } | null>(null);
   const [conflict, setConflict] = useState(false);
   const saved = memory.data?.entries;
-  const entries = draft ?? saved ?? [];
+  const entries = draft?.entries ?? saved ?? [];
   const dirty =
-    draft !== null && saved !== undefined && !sameEntries(draft, saved);
+    draft !== null && saved !== undefined && !sameEntries(draft.entries, saved);
   const problem = dirty ? memoryProblem(entries) : null;
   const total = entries.reduce(
     (sum, entry) => sum + [...entry.text.trim()].length,
@@ -51,12 +56,16 @@ export default function StoryMemory() {
 
   // A save elsewhere (an accepted suggestion, /remember) refreshes a clean page.
   useEffect(() => {
-    if (draft && saved && sameEntries(draft, saved)) setDraft(null);
+    if (draft && saved && sameEntries(draft.entries, saved)) setDraft(null);
   }, [draft, saved]);
 
   const save = useMutation({
     mutationFn: () =>
-      storyMemoryRepo.save(storyId!, memory.data!.revision, entries),
+      storyMemoryRepo.save(
+        storyId!,
+        draft?.revision ?? memory.data!.revision,
+        entries,
+      ),
     onSuccess: (result) => {
       setConflict(false);
       setDraft(null);
@@ -77,19 +86,24 @@ export default function StoryMemory() {
     },
   });
 
+  const edit = (next: StoryMemoryEntry[]) =>
+    setDraft({
+      revision: draft?.revision ?? memory.data!.revision,
+      entries: next,
+    });
   const update = (id: string, patch: Partial<StoryMemoryEntry>) =>
-    setDraft(
+    edit(
       entries.map((entry) =>
         entry.id === id ? { ...entry, ...patch } : entry,
       ),
     );
   const add = (section: StoryMemorySection) =>
-    setDraft([
+    edit([
       ...entries,
       { id: crypto.randomUUID(), section, text: "", origin: "writer" },
     ]);
   const remove = (id: string) =>
-    setDraft(entries.filter((entry) => entry.id !== id));
+    edit(entries.filter((entry) => entry.id !== id));
 
   return (
     <div className="h-full overflow-y-auto bg-ns-bg px-4 py-8 sm:px-8">
