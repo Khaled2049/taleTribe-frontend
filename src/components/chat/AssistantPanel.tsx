@@ -121,6 +121,7 @@ import {
   useEditorBridge,
   useEditorBridgeChapterId,
   useProposalCheck,
+  type CheckpointCapture,
   type ProposalCheck,
 } from "@/components/editor/EditorBridge";
 import {
@@ -543,27 +544,27 @@ function ApplyEditorEditCard({
   const apply = useCallback(async () => {
     if (!context || !bridge || !approvalId || !proposal || !canApply) return;
     if (!context.actionLedger.beginApply(approvalId)) return;
-    let before: { html: string; title: string } | null = null;
-    const result = await bridge.applyProposal(proposal, (captured) => {
-      before = captured;
+    let captured: CheckpointCapture | null = null;
+    const result = await bridge.applyProposal(proposal, (entry) => {
+      captured = entry;
     });
-    const captured = before as { html: string; title: string } | null;
-    if (
-      captured &&
-      result.status === "saved" &&
-      result.persistedRevision != null
-    ) {
+    const entry = captured as CheckpointCapture | null;
+    if (entry && result.status === "saved") {
       context.recordCheckpoint(messageKey, approvalId, [
         {
           kind: "chapter",
           op: "update",
           entityId: result.chapterId,
-          label: captured.title || "Chapter",
+          label: entry.title || "Chapter",
           // The apply refuses unless the chapter is at the proposal's base.
-          before: { html: captured.html, revision: proposal.baseRevision },
-          afterRevision: result.persistedRevision,
+          before: { html: entry.html, revision: proposal.baseRevision },
+          afterRevision: entry.afterRevision,
         },
       ]);
+    } else if (result.status === "saved") {
+      toast(
+        "Saved together with your own typing, so this edit can be undone in the editor but not rewound from the chat.",
+      );
     }
     context.actionLedger.resolve(approvalId, {
       decision: result.status === "saved" ? "applied" : "apply_failed",
