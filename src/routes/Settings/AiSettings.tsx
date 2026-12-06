@@ -28,12 +28,8 @@ import {
   getTodayPlatformAiUsage,
 } from "@/config/aiQuota";
 import { MODELS, PROVIDERS, type ProviderKey } from "@/config/aiProviders";
-import {
-  FIELD_LABEL,
-  Segmented,
-  SettingsPanel,
-  StatusDot,
-} from "@/routes/Profile/SettingsPanel";
+import { useAiCreditsQuery } from "@/hooks/queries/useCreditQueries";
+import { FIELD_LABEL, Segmented, SettingsPanel } from "./SettingsPanel";
 
 interface QuotaSnapshot {
   aiUsage: number;
@@ -78,6 +74,8 @@ const AiSettings = () => {
   >("idle");
   const [removeState, setRemoveState] = useState<"idle" | "removing">("idle");
   const [message, setMessage] = useState("");
+  // The key form stays closed until the writer asks for it.
+  const [editing, setEditing] = useState(false);
   const [quotaSnapshot, setQuotaSnapshot] = useState<QuotaSnapshot | null>(
     null,
   );
@@ -99,11 +97,13 @@ const AiSettings = () => {
     effectiveAiUsage,
     effectiveLastAiUsageDate,
   );
-  const usagePercent =
+  const remainingPercent =
     PLATFORM_AI_DAILY_LIMIT > 0
-      ? Math.min(100, Math.round((usedToday / PLATFORM_AI_DAILY_LIMIT) * 100))
+      ? Math.max(
+          0,
+          100 - Math.round((usedToday / PLATFORM_AI_DAILY_LIMIT) * 100),
+        )
       : 0;
-  const remainingPercent = 100 - usagePercent;
   const hasSavedKeyForProvider =
     settings.active && settings.provider === provider;
   const automaticModel = providerEntry?.models.find(
@@ -111,6 +111,9 @@ const AiSettings = () => {
   );
   const connectedProvider = catalog.providers.find(
     (item) => item.id === settings.provider,
+  );
+  const credits = useAiCreditsQuery(
+    !loading && !settings.active ? user?.uid : undefined,
   );
   const isBusy = saveState === "saving" || removeState === "removing";
   const validatedAt = settings.validatedAt
@@ -174,6 +177,22 @@ const AiSettings = () => {
     };
   }, [user?.uid]);
 
+  const openForm = () => {
+    setProvider(settings.provider ?? catalog.providers[0]?.id ?? "gemini");
+    setModel(settings.model ?? "");
+    setApiKey("");
+    setSaveState("idle");
+    setMessage("");
+    setEditing(true);
+  };
+
+  const closeForm = () => {
+    setEditing(false);
+    setApiKey("");
+    setSaveState("idle");
+    setMessage("");
+  };
+
   const selectProvider = (nextProvider: AiProvider) => {
     setProvider(nextProvider);
     setModel("");
@@ -205,8 +224,9 @@ const AiSettings = () => {
       };
       setSettings(next);
       setApiKey("");
+      setEditing(false);
       setSaveState("saved");
-      setMessage("Verified and saved.");
+      setMessage("Key verified and saved.");
     } catch (error) {
       setSaveState("error");
       setMessage(
@@ -225,7 +245,8 @@ const AiSettings = () => {
       setSettings(EMPTY_SETTINGS);
       setApiKey("");
       setSaveState("idle");
-      setMessage("Disconnected. Using TTT AI.");
+      setEditing(false);
+      setMessage("Key removed. You're back on free credits.");
     } catch (error) {
       setSaveState("error");
       setMessage(
@@ -238,19 +259,23 @@ const AiSettings = () => {
     }
   };
 
-  return (
-    <SettingsPanel
-      title="Provider"
-      meta={
-        <StatusDot tone={loading ? "idle" : "ok"}>
-          {loading
-            ? "Checking"
-            : settings.active
-              ? `Your ${connectedProvider?.label ?? "key"}`
-              : "TTT AI"}
-        </StatusDot>
-      }
+  const statusMessage = message && (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`mt-4 flex items-start gap-2 font-ui text-xs ${saveState === "error" ? "text-ns-destructive" : "text-ns-success"}`}
     >
+      {saveState === "error" ? (
+        <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+      ) : (
+        <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" />
+      )}
+      <span>{message}</span>
+    </div>
+  );
+
+  const keyForm = (
+    <div className="rounded-ns border border-ns-border p-5">
       <Segmented
         label="AI provider"
         value={provider}
@@ -259,38 +284,10 @@ const AiSettings = () => {
           label: item.label,
         }))}
         onChange={selectProvider}
-        disabled={loading || isBusy}
+        disabled={isBusy}
       />
 
       <div className="mt-6 space-y-5">
-        <label className="block" htmlFor="ai-provider-model">
-          <span className={FIELD_LABEL}>Model</span>
-          <div className="relative">
-            <select
-              id="ai-provider-model"
-              value={model}
-              onChange={(event) => {
-                setModel(event.target.value);
-                setSaveState("idle");
-                setMessage("");
-              }}
-              disabled={loading || isBusy}
-              className="h-10 w-full appearance-none border-0 border-b border-ns-border bg-transparent px-0 pr-8 font-ui text-sm text-ns-ink outline-none transition-colors focus:border-ns-accent focus:ring-0 disabled:cursor-wait disabled:opacity-50 dark:[color-scheme:dark]"
-            >
-              <option value="">
-                Automatic ·{" "}
-                {automaticModel?.label ?? providerEntry?.default_model}
-              </option>
-              {providerEntry?.models.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-ns-ink-muted" />
-          </div>
-        </label>
-
         <label className="block" htmlFor="ai-provider-key">
           <span className={FIELD_LABEL}>API key</span>
           <div className="relative border-b border-ns-border transition-colors focus-within:border-ns-accent">
@@ -305,8 +302,8 @@ const AiSettings = () => {
               }}
               placeholder={
                 hasSavedKeyForProvider
-                  ? `Saved ••••${settings.keyHint ?? ""}`
-                  : `Paste ${providerEntry?.label ?? "provider"} key`
+                  ? `Saved ••••${settings.keyHint ?? ""}. Leave blank to keep it.`
+                  : `Paste your ${providerEntry?.label ?? "provider"} key`
               }
               className="h-10 rounded-none border-0 bg-transparent px-0 pr-9 font-mono text-[13px] shadow-none focus-visible:border-0 focus-visible:ring-0"
               autoComplete="off"
@@ -326,92 +323,191 @@ const AiSettings = () => {
             </button>
           </div>
         </label>
-      </div>
 
-      <div className="mt-6">
-        {settings.active ? (
-          <p className="font-ui text-xs text-ns-ink-secondary">
-            {connectedProvider?.label ?? settings.provider} ·{" "}
-            {settings.model ?? "Automatic"} ·{" "}
-            <span className="font-mono">••••{settings.keyHint ?? ""}</span>
-            {validatedDate && (
-              <span className="text-ns-ink-muted">
-                {" "}
-                · verified {validatedDate}
-              </span>
-            )}
-          </p>
-        ) : (
-          <>
-            <div className="flex items-baseline justify-between gap-4 font-ui text-xs">
-              <span className="text-ns-ink-secondary">
-                <span className="font-semibold tabular-nums text-ns-ink">
-                  {requestsRemaining}
-                </span>
-                /{PLATFORM_AI_DAILY_LIMIT} requests left today
-              </span>
-              <span className="text-ns-ink-muted">Resets 00:00 UTC</span>
-            </div>
-            <div className="mt-2 h-0.5 overflow-hidden rounded-full bg-ns-border">
-              <div
-                className="h-full rounded-full bg-ns-accent transition-[width] duration-500"
-                style={{ width: `${remainingPercent}%` }}
-              />
-            </div>
-          </>
-        )}
-      </div>
-
-      {message && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`mt-4 flex items-start gap-2 font-ui text-xs ${saveState === "error" ? "text-ns-destructive" : "text-ns-success"}`}
-        >
-          {saveState === "error" ? (
-            <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" />
-          )}
-          <span>{message}</span>
-        </div>
-      )}
-
-      <div className="mt-6 flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 font-ui text-[11px] text-ns-ink-muted">
-          <LockKeyhole className="h-3 w-3" />
-          Encrypted at rest
-        </span>
-        <div className="flex items-center gap-1">
-          {settings.active && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleRemove}
+        <label className="block" htmlFor="ai-provider-model">
+          <span className={FIELD_LABEL}>Model</span>
+          <div className="relative">
+            <select
+              id="ai-provider-model"
+              value={model}
+              onChange={(event) => {
+                setModel(event.target.value);
+                setSaveState("idle");
+                setMessage("");
+              }}
               disabled={isBusy}
-              className="text-ns-ink-muted hover:bg-transparent hover:text-ns-destructive"
+              className="h-10 w-full appearance-none border-0 border-b border-ns-border bg-transparent px-0 pr-8 font-ui text-sm text-ns-ink outline-none transition-colors focus:border-ns-accent focus:ring-0 disabled:cursor-wait disabled:opacity-50 dark:[color-scheme:dark]"
             >
-              {removeState === "removing" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                "Disconnect"
-              )}
-            </Button>
-          )}
+              <option value="">
+                Recommended ·{" "}
+                {automaticModel?.label ?? providerEntry?.default_model}
+              </option>
+              {providerEntry?.models.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-ns-ink-muted" />
+          </div>
+        </label>
+      </div>
+
+      {statusMessage}
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <span className="flex items-center gap-1.5 font-ui text-xs text-ns-ink-muted">
+          <LockKeyhole className="h-3 w-3" />
+          Encrypted. We never show it again.
+        </span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={closeForm}
+            disabled={isBusy}
+          >
+            Cancel
+          </Button>
           <Button
             size="sm"
             onClick={handleSave}
-            disabled={isBusy || loading}
+            disabled={isBusy}
             className="gap-2 px-4"
           >
             {saveState === "saving" && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             )}
-            {saveState === "saving" ? "Testing…" : "Test & save"}
+            {saveState === "saving" ? "Checking key…" : "Check and save"}
           </Button>
         </div>
       </div>
-    </SettingsPanel>
+    </div>
+  );
+
+  if (loading) {
+    return (
+      <SettingsPanel title="AI writing help">
+        <div className="h-28 animate-pulse rounded-ns bg-ns-surface" />
+      </SettingsPanel>
+    );
+  }
+
+  if (settings.active) {
+    return (
+      <SettingsPanel
+        title="AI writing help"
+        description="You're using your own key, so there are no credit or daily limits. Your provider bills you directly."
+      >
+        {editing ? (
+          keyForm
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-ns border border-ns-border p-5">
+              <div className="min-w-0">
+                <p className="font-ui text-sm font-semibold text-ns-ink">
+                  {connectedProvider?.label ?? settings.provider} key{" "}
+                  <span className="font-mono font-normal text-ns-ink-secondary">
+                    ••••{settings.keyHint ?? ""}
+                  </span>
+                </p>
+                <p className="mt-1 font-ui text-xs text-ns-ink-muted">
+                  Model:{" "}
+                  {connectedProvider?.models.find(
+                    (item) => item.id === settings.model,
+                  )?.label ??
+                    settings.model ??
+                    "Recommended"}
+                  {validatedDate && <> · Checked {validatedDate}</>}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemove}
+                  disabled={isBusy}
+                  className="text-ns-ink-muted hover:bg-transparent hover:text-ns-destructive"
+                >
+                  {removeState === "removing" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    "Remove"
+                  )}
+                </Button>
+                <Button variant="outline" size="sm" onClick={openForm}>
+                  Change
+                </Button>
+              </div>
+            </div>
+            {statusMessage}
+          </>
+        )}
+      </SettingsPanel>
+    );
+  }
+
+  return (
+    <>
+      <SettingsPanel
+        title="AI writing help"
+        description="Every account gets free credits for AI help, plus a daily request limit."
+      >
+        <dl className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <dt className={FIELD_LABEL}>Credits left</dt>
+            <dd className="font-heading text-3xl font-light tabular-nums text-ns-ink">
+              {credits.isLoading
+                ? "…"
+                : credits.isError
+                  ? "—"
+                  : (credits.data?.availableCredits ?? 0).toLocaleString()}
+            </dd>
+            {credits.isError && (
+              <dd className="mt-1 font-ui text-xs text-ns-ink-muted">
+                Couldn't load your balance.
+              </dd>
+            )}
+          </div>
+          <div>
+            <dt className={FIELD_LABEL}>Requests left today</dt>
+            <dd className="font-heading text-3xl font-light tabular-nums text-ns-ink">
+              {requestsRemaining}
+              <span className="font-ui text-sm text-ns-ink-muted">
+                {" "}
+                of {PLATFORM_AI_DAILY_LIMIT}
+              </span>
+            </dd>
+            <dd
+              className="mt-2 h-0.5 overflow-hidden rounded-full bg-ns-border"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full rounded-full bg-ns-accent transition-[width] duration-500"
+                style={{ width: `${remainingPercent}%` }}
+              />
+            </dd>
+            <dd className="mt-2 font-ui text-xs text-ns-ink-muted">
+              Resets at midnight UTC
+            </dd>
+          </div>
+        </dl>
+      </SettingsPanel>
+
+      <SettingsPanel
+        title="Use your own API key"
+        description="Connect a Gemini, Anthropic or OpenAI key to write without credit or daily limits. Your provider bills you directly."
+        meta={
+          !editing && (
+            <Button variant="outline" size="sm" onClick={openForm}>
+              Add a key
+            </Button>
+          )
+        }
+      >
+        {editing ? keyForm : statusMessage || null}
+      </SettingsPanel>
+    </>
   );
 };
 

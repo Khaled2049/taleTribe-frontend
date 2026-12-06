@@ -473,6 +473,7 @@ export function SimpleEditor() {
       chapterId: currentChapterId,
       editor,
       getChapterTitle: () => chapterTitleRef.current,
+      getReleased: () => Boolean(chapterBaseRef.current?.publishedAt),
       getPersistedRevision: () => chapterBaseRef.current?.revision,
       getDirty: () => dirtyRef.current,
       flushAndWait: () => flushAndWaitRef.current(),

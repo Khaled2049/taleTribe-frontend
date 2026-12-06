@@ -22,6 +22,10 @@ import {
   ExternalLink,
   FileSearch,
   Library,
+  Gauge,
+  ListChecks,
+  Lock,
+  ShieldCheck,
   ListTree,
   LoaderCircle,
   MapPin,
@@ -57,18 +61,60 @@ import {
 } from "./assistantNavigation";
 import { createAssistantAdapter } from "./assistantRuntime";
 import type { AssistantMessageMetadata } from "./assistantRunModel";
-import { HELP_COMMAND, ROOM_COMMAND } from "./slashCommands";
+import { HELP_COMMAND, ROOM_COMMAND, SLASH_COMMANDS } from "./slashCommands";
+import { AssistantModelPicker } from "./AssistantModelPicker";
+import {
+  effectiveModel,
+  matchModel,
+  modelLabel,
+  readLastModel,
+  writeLastModel,
+  type ModelChoices,
+} from "./assistantModels";
+import { useModelChoices } from "./useModelChoices";
+import {
+  StoryDataConflictError,
+  storyMemoryRepo,
+  storyWorkspaceRepo,
+  storyWorldbuildingRepo,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type Story,
+} from "@novelsync/story-data-client";
+import { memoryQueryKey, rememberNote } from "@/lib/storyMemory";
 import {
   pendingAssistantPrompt,
   subscribeAssistantPrompt,
   takeAssistantPrompt,
 } from "./assistantPrompt";
 import { SpecialistViewCard } from "./SpecialistViewCard";
+import {
+  EDIT_MODE_LABEL,
+  EDIT_MODE_REPLY,
+  autoApplyEligible,
+  editModeFromName,
+  nextEditMode,
+} from "./editMode";
+import { contextReading, contextTitle, windowOf } from "./contextMeter";
+import { RewindControl, type RewindRequest } from "./RewindControl";
+import {
+  checkpointsFrom,
+  rewindCheckpoints,
+  rewindLeftChanges,
+  rewindSummary,
+} from "./checkpointRewind";
+import { openAssistantWith } from "./assistantPrompt";
+import {
+  DraftPlanBeatPart,
+  DraftScenePlanCard,
+  ProposeScenePlanCard,
+} from "./ScenePlanCards";
 import { specialistView } from "./specialistView";
 import { objectValue, proposalArgs } from "./toolParts";
 import {
   proposeEditorEditSchema,
   type Capability,
+  type EditMode,
   type ProposeEditorEditArgs,
 } from "@novelsync/assistant-contracts";
 import { AssistantMarkdown } from "@/components/chat/AssistantMarkdown";
@@ -76,6 +122,7 @@ import {
   useEditorBridge,
   useEditorBridgeChapterId,
   useProposalCheck,
+  type CheckpointCapture,
   type ProposalCheck,
 } from "@/components/editor/EditorBridge";
 import {
@@ -131,12 +178,43 @@ const SPECIALIST_COPY: Record<string, { name: string; working: string }> = {
   critic: { name: "Critic", working: "Getting an editorial read" },
   drafter: { name: "Drafting Agent", working: "Writing a draft for you" },
 };
+type ModelControl = {
+  choices: ModelChoices;
+  selectedId: string | null;
+  stale: boolean;
+  select: (id: string | null) => void;
+  pickerOpen: boolean;
+  setPickerOpen: (open: boolean) => void;
+};
+
 const AssistantPanelContext = createContext<{
   storyId: string;
   navigateTo: (to: string, state?: { assistantChapterId: string }) => void;
   actionLedger: EditorActionLedger;
   composerAutoFocus: boolean;
+  model: ModelControl;
+  plan: PlanControl;
+  editMode: EditModeControl;
+  checkpoints: AssistantCheckpoint[];
+  /** Saves what an approved change wrote, against the message that proposed it. */
+  recordCheckpoint: (
+    messageKey: string,
+    approvalId: string,
+    items: CheckpointItem[],
+  ) => void;
+  rewind: (request: RewindRequest) => Promise<void>;
+  /** Whether a message came from saved history rather than this session. */
+  isRestored: (messageKey: string) => boolean;
 } | null>(null);
+
+type EditModeControl = { mode: EditMode; cycle: () => void };
+
+type PlanControl = {
+  on: boolean;
+  toggle: () => void;
+  /** The next send runs outside plan mode, whatever the toggle says. */
+  skipOnce: () => void;
+};
 
 const noopSubscribe = () => () => undefined;
 const zeroVersion = () => 0;
@@ -414,6 +492,7 @@ function ApplyEditorEditCard({
   const activeChapterId = useEditorBridgeChapterId();
   const { isOnline } = useNetworkStatus();
   const messageContent = useAuiState((state) => state.message.content);
+  const messageKey = useAuiState((state) => state.message.id);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
   const approvalId = approval?.id;
@@ -468,7 +547,28 @@ function ApplyEditorEditCard({
   const apply = useCallback(async () => {
     if (!context || !bridge || !approvalId || !proposal || !canApply) return;
     if (!context.actionLedger.beginApply(approvalId)) return;
-    const result = await bridge.applyProposal(proposal);
+    let captured: CheckpointCapture | null = null;
+    const result = await bridge.applyProposal(proposal, (entry) => {
+      captured = entry;
+    });
+    const entry = captured as CheckpointCapture | null;
+    if (entry && result.status === "saved") {
+      context.recordCheckpoint(messageKey, approvalId, [
+        {
+          kind: "chapter",
+          op: "update",
+          entityId: result.chapterId,
+          label: entry.title || "Chapter",
+          // The apply refuses unless the chapter is at the proposal's base.
+          before: { html: entry.html, revision: proposal.baseRevision },
+          afterRevision: entry.afterRevision,
+        },
+      ]);
+    } else if (result.status === "saved") {
+      toast(
+        "Saved together with your own typing, so this edit can be undone in the editor but not rewound from the chat.",
+      );
+    }
     context.actionLedger.resolve(approvalId, {
       decision: result.status === "saved" ? "applied" : "apply_failed",
       result,
@@ -483,7 +583,37 @@ function ApplyEditorEditCard({
           : "The assistant could not record the save result.",
       );
     }
-  }, [approvalId, bridge, canApply, context, proposal, respondToApproval]);
+  }, [
+    approvalId,
+    bridge,
+    canApply,
+    context,
+    messageKey,
+    proposal,
+    respondToApproval,
+  ]);
+
+  // Auto mode: a small edit in the open draft chapter saves itself. Only an
+  // approval that arrived in this session qualifies: one restored from saved
+  // history, even the newest, still waits for a click.
+  const isLastMessage = useAuiState((state) => state.message.isLast);
+  const autoTried = useRef(false);
+  const [autoApplied, setAutoApplied] = useState(false);
+  const autoEligible =
+    context?.editMode.mode === "auto" &&
+    isLastMessage &&
+    !context.isRestored(messageKey) &&
+    autoApplyEligible(proposal, {
+      activeChapterId,
+      released: bridge?.isActiveChapterReleased() ?? true,
+      checkOk: proposalCheck.ok,
+    });
+  useEffect(() => {
+    if (!autoEligible || !canApply || autoTried.current) return;
+    autoTried.current = true;
+    setAutoApplied(true);
+    void apply();
+  }, [apply, autoEligible, canApply]);
 
   const reject = useCallback(() => {
     void resolveDecision("rejected");
@@ -553,6 +683,37 @@ function ApplyEditorEditCard({
           : action.decision === "revision_requested"
             ? "Revision notes sent."
             : "Suggestion rejected. No text changed.";
+
+  if (
+    autoApplied &&
+    operation &&
+    (busy || (action.status === "resolved" && action.decision === "applied"))
+  ) {
+    return (
+      <div
+        className="my-3 flex items-start gap-2 rounded-ns border border-ns-border bg-ns-surface px-3 py-2"
+        data-cy="assistant-edit-auto"
+        role="status"
+      >
+        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ns-accent" />
+        <p className="min-w-0 flex-1 font-ui text-xs leading-5 text-ns-ink-secondary">
+          <span className="font-semibold text-ns-ink">
+            {busy ? "Saving automatically…" : "Saved automatically"}
+          </span>{" "}
+          · <span className="line-through">{operation.originalText}</span> →{" "}
+          <span className="text-ns-ink">
+            {operation.replacementText || "(deleted)"}
+          </span>
+        </p>
+        {!busy && context && (
+          <RewindControl
+            checkpoints={context.checkpoints}
+            rewind={context.rewind}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
@@ -734,6 +895,28 @@ function ApplyStoryChangesPart(props: ToolCallMessagePartProps) {
       {...props}
       storyId={context?.storyId}
       ledger={context?.actionLedger}
+      recordCheckpoint={context?.recordCheckpoint}
+    />
+  );
+}
+
+function DraftScenePlanPart(props: ToolCallMessagePartProps) {
+  const context = useContext(AssistantPanelContext);
+  const aui = useAui();
+  const plan = context?.plan;
+  const sendOutsidePlan = useCallback(
+    (text: string) => {
+      plan?.skipOnce();
+      aui.composer().setText(text);
+      aui.composer().send();
+    },
+    [aui, plan],
+  );
+  return (
+    <DraftScenePlanCard
+      {...props}
+      ledger={context?.actionLedger}
+      sendOutsidePlan={plan ? sendOutsidePlan : undefined}
     />
   );
 }
@@ -781,8 +964,13 @@ function MessageMetadata() {
       : undefined,
   );
   const messageStatus = useAuiState((state) => state.message.status);
+  const context = useContext(AssistantPanelContext);
   if (!metadata) return null;
   const usage = metadata.usage;
+  const answeredBy = modelLabel(
+    metadata.model,
+    context?.model.choices.models ?? [],
+  );
   const tokens = usage.promptTokens + usage.completionTokens;
   const cancelled =
     messageStatus?.type === "incomplete"
@@ -824,8 +1012,9 @@ function MessageMetadata() {
           className="text-[10px] tracking-wide text-ns-ink-muted"
           data-cy="assistant-usage"
         >
-          This response · {tokens.toLocaleString()} tokens ·{" "}
-          {usage.credits.toLocaleString()} credits
+          This response{answeredBy ? ` · ${answeredBy}` : ""} ·{" "}
+          {tokens.toLocaleString()} tokens · {usage.credits.toLocaleString()}{" "}
+          credits
           {usage.modelCalls > 1 ? ` · ${usage.modelCalls} model calls` : ""}
         </p>
       )}
@@ -954,6 +1143,17 @@ function HelpCard({
           <CapabilityRow key={capability.id} capability={capability} />
         ))}
       </ul>
+      <ul
+        data-cy="assistant-help-commands"
+        className="mt-3 space-y-1 border-t border-ns-border pt-2.5 font-ui text-[11px] leading-4 text-ns-ink-secondary"
+      >
+        {SLASH_COMMANDS.map((command) => (
+          <li key={command.usage}>
+            <code className="font-semibold text-ns-ink">{command.usage}</code> —{" "}
+            {command.summary}
+          </li>
+        ))}
+      </ul>
       <ul className="mt-3 space-y-1 border-t border-ns-border pt-2.5 font-ui text-[11px] leading-4 text-ns-ink-muted">
         {help.boundaries.map((line) => (
           <li key={line}>{line}</li>
@@ -979,6 +1179,7 @@ function AssistantMessage() {
       : null,
   );
   const isAssistant = role === "assistant";
+  const panel = useContext(AssistantPanelContext);
   return (
     <MessagePrimitive.Root
       className={`group mx-auto w-full max-w-2xl px-4 py-3 ${isAssistant ? "" : "flex justify-end"}`}
@@ -1018,6 +1219,9 @@ function AssistantMessage() {
                   apply_editor_edit: ApplyEditorEditCard,
                   propose_story_changes: ProposeStoryChangesCard,
                   apply_story_changes: ApplyStoryChangesPart,
+                  propose_scene_plan: ProposeScenePlanCard,
+                  draft_scene_plan: DraftScenePlanPart,
+                  draft_plan_beat: DraftPlanBeatPart,
                   consult_specialist: ConsultSpecialistPart,
                 },
                 Fallback: ReadToolCard,
@@ -1049,6 +1253,12 @@ function AssistantMessage() {
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </ActionBarPrimitive.Reload>
+            {panel && (
+              <RewindControl
+                checkpoints={panel.checkpoints}
+                rewind={panel.rewind}
+              />
+            )}
           </ActionBarPrimitive.Root>
         )}
       </div>
@@ -1137,11 +1347,65 @@ function usePreparedPrompt(storyId: string | undefined) {
   }, [aui, pending, running, storyId]);
 }
 
+function ModelStaleNotice({ model }: { model: ModelControl }) {
+  if (!model.stale) return null;
+  return (
+    <p
+      role="status"
+      data-cy="assistant-model-stale"
+      className="mb-2 rounded-ns border border-ns-gold/25 bg-amber-500/10 px-3 py-1.5 font-ui text-[11px] leading-4 text-ns-ink-secondary"
+    >
+      The model saved on this conversation isn’t available any more, so the
+      default model will answer. Choose another below.
+    </p>
+  );
+}
+
+function ContextMeter({ model }: { model: ModelControl }) {
+  // The newest assistant reply's last model call is the best measure of what
+  // the next run will send.
+  const lastPromptTokens = useAuiState((state) => {
+    for (let i = state.thread.messages.length - 1; i >= 0; i -= 1) {
+      const message = state.thread.messages[i];
+      if (message.role !== "assistant") continue;
+      const metadata = message.metadata.custom?.novelsync as
+        AssistantMessageMetadata | undefined;
+      const tokens = metadata?.usage?.lastPromptTokens;
+      if (tokens) return tokens;
+    }
+    return null;
+  });
+  const reading = contextReading(
+    lastPromptTokens,
+    windowOf(model.choices.models, model.selectedId ?? model.choices.defaultId),
+  );
+  if (!reading) return null;
+  return (
+    <span
+      data-cy="assistant-context-meter"
+      title={contextTitle(reading)}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 font-ui text-[11px] tabular-nums ${
+        reading.high
+          ? "text-amber-700 dark:text-amber-300"
+          : "text-ns-ink-muted"
+      }`}
+    >
+      <Gauge className="h-3 w-3" />
+      {reading.percent}%
+    </span>
+  );
+}
+
 function Composer() {
   const context = useContext(AssistantPanelContext);
   usePreparedPrompt(context?.storyId);
+  const running = useAuiState((state) => state.thread.isRunning);
+  const model = context?.model;
+  const plan = context?.plan;
+  const editMode = context?.editMode;
   return (
     <>
+      {model && <ModelStaleNotice model={model} />}
       <ComposerPrimitive.Root className="rounded-ns-xl border border-ns-border-strong bg-ns-bg p-2 shadow-ns-sm focus-within:border-ns-accent focus-within:ring-2 focus-within:ring-[var(--ns-ring)]">
         <ComposerPrimitive.Input
           autoFocus={context?.composerAutoFocus ?? true}
@@ -1153,6 +1417,62 @@ function Composer() {
           className="block max-h-32 min-h-11 w-full resize-none bg-transparent px-2 py-2 font-ui text-sm leading-6 text-ns-ink outline-none placeholder:text-ns-ink-muted"
         />
         <div className="flex items-center justify-end gap-3 px-1 pb-0.5">
+          <div className="mr-auto flex min-w-0 items-center gap-1.5">
+            {plan && (
+              <button
+                type="button"
+                aria-pressed={plan.on}
+                data-cy="assistant-plan-toggle"
+                disabled={running}
+                onClick={plan.toggle}
+                title={
+                  plan.on
+                    ? "Plan mode: the assistant outlines a scene for your approval before writing it."
+                    : "Turn on plan mode to approve an outline before a scene is written."
+                }
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 font-ui text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                  plan.on
+                    ? "border-ns-accent bg-ns-accent-subtle text-ns-accent"
+                    : "border-ns-border text-ns-ink-secondary hover:bg-ns-surface-hover"
+                }`}
+              >
+                <ListChecks className="h-3 w-3" />
+                Plan
+              </button>
+            )}
+            {editMode && (
+              <button
+                type="button"
+                data-cy="assistant-edit-mode"
+                disabled={running}
+                onClick={editMode.cycle}
+                title={`${EDIT_MODE_REPLY[editMode.mode]} Click to change.`}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 font-ui text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                  editMode.mode === "ask"
+                    ? "border-ns-border text-ns-ink-secondary hover:bg-ns-surface-hover"
+                    : "border-ns-accent bg-ns-accent-subtle text-ns-accent"
+                }`}
+              >
+                {editMode.mode === "read_only" ? (
+                  <Lock className="h-3 w-3" />
+                ) : (
+                  <ShieldCheck className="h-3 w-3" />
+                )}
+                {EDIT_MODE_LABEL[editMode.mode]}
+              </button>
+            )}
+            {model && <ContextMeter model={model} />}
+            {model && (
+              <AssistantModelPicker
+                choices={model.choices}
+                selectedId={model.selectedId}
+                onSelect={model.select}
+                open={model.pickerOpen}
+                onOpenChange={model.setPickerOpen}
+                disabled={running}
+              />
+            )}
+          </div>
           <ThreadPrimitive.If running={false}>
             <ComposerPrimitive.Send
               aria-label="Send message"
@@ -1290,16 +1610,167 @@ function AssistantConversation({
     () => new AssistantThreadSession(storyId, undefined, target),
     [storyId, target],
   );
-  const history = useMemo(() => threadSession.history(), [threadSession]);
+  // Messages loaded from saved history, so a pending approval in one of them
+  // never auto-applies when the conversation is reopened.
+  const restoredRef = useRef(new Set<string>());
+  const history = useMemo(() => {
+    const adapter = threadSession.history();
+    return {
+      ...adapter,
+      load: async () => {
+        const repository = await adapter.load();
+        for (const item of repository.messages)
+          restoredRef.current.add(item.message.id);
+        return repository;
+      },
+    };
+  }, [threadSession]);
+  const isRestored = useCallback(
+    (messageKey: string) => restoredRef.current.has(messageKey),
+    [],
+  );
+  const choices = useModelChoices();
+  // undefined until the thread loads; null is the default model.
+  const [storedModel, setStoredModel] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const effective = effectiveModel(storedModel, choices);
+  const modelRef = useRef<string | undefined>(undefined);
+  modelRef.current = effective.id ?? undefined;
+  const choicesRef = useRef(choices);
+  choicesRef.current = choices;
+  const [planMode, setPlanMode] = useState(false);
+  const planRef = useRef(false);
+  planRef.current = planMode;
+  const skipPlanRef = useRef(false);
+  const [checkpoints, setCheckpoints] = useState<AssistantCheckpoint[]>([]);
+  const [editMode, setEditModeState] = useState<EditMode>("ask");
+  const editModeRef = useRef<EditMode>("ask");
+  editModeRef.current = editMode;
+
+  const changeEditMode = useCallback(
+    (mode: EditMode) => {
+      editModeRef.current = mode;
+      setEditModeState(mode);
+      threadSession.setEditMode(mode).catch(() => {
+        // Show the mode that is saved: it is the one a reopen would load.
+        if (editModeRef.current === mode) {
+          const saved = threadSession.savedEditMode();
+          editModeRef.current = saved;
+          setEditModeState(saved);
+        }
+        toast.error(
+          "Couldn’t save the edit mode for this conversation, so it stays as it was.",
+        );
+      });
+    },
+    [threadSession],
+  );
+  const onModeCommand = useCallback(
+    (name: string): string => {
+      if (!name)
+        return `Edit mode: ${EDIT_MODE_LABEL[editModeRef.current]}. ${EDIT_MODE_REPLY[editModeRef.current]} Use /mode ask, /mode auto or /mode read to change it.`;
+      const mode = editModeFromName(name);
+      if (!mode) return "Use /mode ask, /mode auto or /mode read.";
+      changeEditMode(mode);
+      return `Edit mode: ${EDIT_MODE_LABEL[mode]}. ${EDIT_MODE_REPLY[mode]}`;
+    },
+    [changeEditMode],
+  );
+
+  const togglePlan = useCallback(() => {
+    const next = !planRef.current;
+    planRef.current = next;
+    setPlanMode(next);
+    threadSession.setPlanMode(next).catch(() => {
+      toast.error("Couldn’t save plan mode for this conversation.");
+    });
+    return next;
+  }, [threadSession]);
+  const onPlanCommand = useCallback(
+    (): string =>
+      togglePlan()
+        ? "Plan mode is on. I’ll outline a scene for your approval before writing it."
+        : "Plan mode is off. I’ll write when you ask.",
+    [togglePlan],
+  );
+
+  const selectModel = useCallback(
+    (id: string | null) => {
+      setStoredModel(id);
+      writeLastModel(window.localStorage, id);
+      threadSession.setModel(id).catch(() => {
+        toast.error("Couldn’t save the model for this conversation.");
+      });
+    },
+    [threadSession],
+  );
+  const selectModelRef = useRef(selectModel);
+  selectModelRef.current = selectModel;
+
+  const onModelCommand = useCallback((name: string): string => {
+    const { models, defaultId } = choicesRef.current;
+    if (models.length === 0)
+      return "Model choice isn’t available right now. The default model will answer.";
+    if (!name) {
+      setPickerOpen(true);
+      return "Choose a model from the menu under the message box.";
+    }
+    if (name.toLowerCase() === "default") {
+      selectModelRef.current(null);
+      const fallback = models.find((model) => model.id === defaultId);
+      return `Switched to the default model${fallback ? ` (${fallback.label})` : ""}.`;
+    }
+    const match = matchModel(name, models);
+    if (!match)
+      return `No single model matches “${name}”. Type /model to see the list.`;
+    selectModelRef.current(match.id);
+    return `Switched to ${match.label}. Later messages in this conversation use it.`;
+  }, []);
+
+  const onRememberCommand = useCallback(
+    async (note: string): Promise<string> => {
+      try {
+        const { message, saved } = await rememberNote(
+          storyId,
+          note,
+          storyMemoryRepo,
+        );
+        if (saved) queryClient.setQueryData(memoryQueryKey(storyId), saved);
+        return message;
+      } catch {
+        return "Couldn’t save that to story memory. Try again in a moment.";
+      }
+    },
+    [queryClient, storyId],
+  );
 
   useEffect(() => {
     let live = true;
     void threadSession
       .loadExisting()
       .then((thread) => {
-        if (live) setActiveTitle(thread?.title ?? null);
+        if (!live) return;
+        setActiveTitle(thread?.title ?? null);
+        if (thread) {
+          setStoredModel(thread.model ?? null);
+          setPlanMode(Boolean(thread.planMode));
+          setEditModeState(thread.editMode ?? "ask");
+          void threadSession
+            .checkpoints()
+            .then((list) => live && setCheckpoints(list))
+            .catch(() => undefined);
+        } else {
+          // A new conversation starts on the writer's last choice.
+          const last = readLastModel(window.localStorage);
+          setStoredModel(last);
+          if (last) void threadSession.setModel(last);
+        }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setStoredModel(null);
+      });
     return () => {
       live = false;
     };
@@ -1314,6 +1785,22 @@ function AssistantConversation({
         activeRequest,
         actionLedger,
         editsEnabled: EDITOR_ACTIONS_PRESENTED,
+        onModelCommand,
+        onRememberCommand,
+        onPlanCommand,
+        onModeCommand,
+        onClearCommand: () => {
+          // After this reply is saved, so it lands in the old conversation.
+          window.setTimeout(() => onSelect({ mode: "new", nonce: Date.now() }));
+          return "Started a new conversation. This one stays in your history, and story memory carries over.";
+        },
+        takePlanMode: () => {
+          if (skipPlanRef.current) {
+            skipPlanRef.current = false;
+            return false;
+          }
+          return planRef.current;
+        },
         onVoiceUpdated: (changeId) => {
           void queryClient.invalidateQueries({
             queryKey: ["story-voice", storyId],
@@ -1332,6 +1819,8 @@ function AssistantConversation({
           endpoint,
           getIdToken: async () => auth.currentUser?.getIdToken() ?? null,
           getThreadId: () => threadSession.threadId(),
+          getModel: () => modelRef.current,
+          getEditMode: () => editModeRef.current,
           prepareEditorContext: async (mode) =>
             mode === "send"
               ? (editorBridge?.prepareSnapshot() ?? null)
@@ -1343,6 +1832,11 @@ function AssistantConversation({
       editorBridge,
       endpoint,
       navigate,
+      onModeCommand,
+      onModelCommand,
+      onPlanCommand,
+      onSelect,
+      onRememberCommand,
       queryClient,
       storyId,
       threadSession,
@@ -1410,9 +1904,157 @@ function AssistantConversation({
     },
     [isLgUp, navigate, setMobileOpen],
   );
+  const modelControl = useMemo<ModelControl>(
+    () => ({
+      choices,
+      selectedId: effective.id,
+      stale: effective.stale,
+      select: selectModel,
+      pickerOpen,
+      setPickerOpen,
+    }),
+    [choices, effective.id, effective.stale, pickerOpen, selectModel],
+  );
+  const recordCheckpoint = useCallback(
+    (messageKey: string, approvalId: string, items: CheckpointItem[]) => {
+      if (items.length === 0) return;
+      threadSession
+        .recordCheckpoint({ messageKey, approvalId, items })
+        .then((saved) =>
+          setCheckpoints((current) => [
+            ...current.filter((c) => c.id !== saved.id),
+            saved,
+          ]),
+        )
+        .catch(() => {
+          toast.error(
+            "The change was saved, but it can’t be rewound from the chat.",
+          );
+        });
+    },
+    [threadSession],
+  );
+
+  const rewind = useCallback(
+    async ({ messageKey, messageKeys, retry }: RewindRequest) => {
+      try {
+        // Taking a turn back truncates every stored message from the writer's
+        // one, on hidden reply branches too, so it rewinds that same range.
+        const targets = retry
+          ? checkpointsFrom(
+              await threadSession.checkpoints(),
+              await threadSession.messageKeysFrom(retry.messageKey),
+              retry.messageKey,
+            )
+          : checkpointsFrom(checkpoints, messageKeys, messageKey);
+        const outcomes = await rewindCheckpoints(
+          storyId,
+          targets,
+          {
+            world: storyWorldbuildingRepo,
+            memory: storyMemoryRepo,
+            chapters: {
+              restoreOpen: async (chapterId, html, afterRevision) =>
+                editorBridge
+                  ? editorBridge.restoreChapter(chapterId, html, afterRevision)
+                  : { status: "not_open" },
+              read: (chapterId) =>
+                storyWorkspaceRepo.getChapter(storyId, chapterId),
+              write: async (chapter, html) => {
+                // Only the story id and owner stamp are read from the story.
+                const story = { id: storyId, userId: chapter.userId } as Story;
+                const saved = await storyWorkspaceRepo.updateChapter(
+                  story,
+                  chapter,
+                  chapter.title,
+                  html,
+                );
+                return saved.revision;
+              },
+            },
+          },
+          (checkpoint, results) =>
+            threadSession.markRewound(checkpoint, results),
+        );
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey.includes(storyId),
+        });
+        toast(rewindSummary(outcomes));
+        const kept = () =>
+          toast.error(
+            "Some changes are still in the story, so the turn was kept.",
+          );
+        if (retry && rewindLeftChanges(outcomes)) {
+          kept();
+        } else if (retry) {
+          let thread: Awaited<ReturnType<typeof threadSession.truncateFrom>>;
+          try {
+            thread = await threadSession.truncateFrom(retry.messageKey);
+          } catch (error) {
+            // Story-data refuses while a checkpoint in the range is still open.
+            if (!(error instanceof StoryDataConflictError)) throw error;
+            kept();
+            setCheckpoints(await threadSession.checkpoints());
+            return;
+          }
+          openAssistantWith({ storyId, prompt: retry.text });
+          onSelect({ mode: "thread", threadId: thread.id, reload: Date.now() });
+          return;
+        }
+        setCheckpoints(await threadSession.checkpoints());
+      } catch {
+        toast.error("The rewind did not finish. Reload and check your story.");
+        setCheckpoints(await threadSession.checkpoints().catch(() => []));
+      }
+    },
+    [checkpoints, editorBridge, onSelect, queryClient, storyId, threadSession],
+  );
+
+  const editModeControl = useMemo<EditModeControl>(
+    () => ({
+      mode: editMode,
+      cycle: () => changeEditMode(nextEditMode(editModeRef.current)),
+    }),
+    [changeEditMode, editMode],
+  );
+
+  const planControl = useMemo<PlanControl>(
+    () => ({
+      on: planMode,
+      toggle: () => void togglePlan(),
+      skipOnce: () => {
+        skipPlanRef.current = true;
+      },
+    }),
+    [planMode, togglePlan],
+  );
   const panelContext = useMemo(
-    () => ({ storyId, navigateTo, actionLedger, composerAutoFocus }),
-    [actionLedger, composerAutoFocus, navigateTo, storyId],
+    () => ({
+      storyId,
+      navigateTo,
+      actionLedger,
+      composerAutoFocus,
+      model: modelControl,
+      plan: planControl,
+      editMode: editModeControl,
+      checkpoints,
+      recordCheckpoint,
+      rewind,
+      isRestored,
+    }),
+    [
+      actionLedger,
+      checkpoints,
+      composerAutoFocus,
+      editModeControl,
+      isRestored,
+      modelControl,
+      navigateTo,
+      planControl,
+      recordCheckpoint,
+      rewind,
+      storyId,
+    ],
   );
 
   return (

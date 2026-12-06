@@ -5,36 +5,28 @@ import { cn } from "@/lib/utils";
 export const FIELD_LABEL =
   "mb-1.5 block font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-ns-ink-muted";
 
-export const SettingsColumn = ({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) => (
-  <div className="min-w-0">
-    <h2 className="border-b border-ns-ink pb-3 font-heading text-2xl font-light text-ns-ink">
-      {title}
-    </h2>
-    <div className="divide-y divide-ns-border">{children}</div>
-  </div>
-);
-
 export const SettingsPanel = ({
   title,
+  description,
   meta,
   children,
 }: {
   title: string;
+  description?: React.ReactNode;
   meta?: React.ReactNode;
   children?: React.ReactNode;
 }) => (
-  <section className="py-7">
-    <div className="flex min-h-8 items-center justify-between gap-4">
-      <h3 className="font-ui text-[11px] font-semibold uppercase tracking-[0.16em] text-ns-ink-muted">
-        {title}
-      </h3>
-      {meta}
+  <section className="py-8 first:pt-0">
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h2 className="font-heading text-xl text-ns-ink">{title}</h2>
+        {description && (
+          <p className="mt-1 max-w-prose font-ui text-sm text-ns-ink-muted">
+            {description}
+          </p>
+        )}
+      </div>
+      {meta && <div className="shrink-0">{meta}</div>}
     </div>
     {children && <div className="mt-5">{children}</div>}
   </section>

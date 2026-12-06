@@ -26,7 +26,6 @@ import { USAGE_COLUMNS } from "./usageColumns";
 const FLAG_LABELS: Record<UsageFlag, string> = {
   at_daily_limit: "Often at the daily limit",
   new_account: "New account",
-  max_top_ups: "Maximum top-ups in a day",
 };
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -100,7 +99,6 @@ function TopUsers({
     ["BYOK", (u) => number.format(u.byokRequests)],
     ["Credits", (u) => number.format(u.credits)],
     ["Tokens", (u) => formatCompact(u.tokens)],
-    ["Top-ups", (u) => number.format(u.purchasedCredits)],
     ["Days at limit", (u) => number.format(u.heavyDays)],
     [
       "Flags",
@@ -303,10 +301,6 @@ export default function AdminAiUsage() {
                     : `${(totals.failureRate * 100).toFixed(1)}%`
                 }
                 caption="Of platform requests"
-              />
-              <StatTile
-                label="Credits topped up"
-                value={formatCompact(totals.purchasedCredits)}
               />
             </div>
             <div className="mt-6 grid gap-6">

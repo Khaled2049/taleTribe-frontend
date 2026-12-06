@@ -1,4 +1,11 @@
-import { AudioLines, Layers, MapPin, PenLine, Users } from "lucide-react";
+import {
+  AudioLines,
+  Layers,
+  MapPin,
+  NotebookPen,
+  PenLine,
+  Users,
+} from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 interface StoryWorkspaceTabsProps {
@@ -12,6 +19,7 @@ const NAV_ITEMS = [
   { label: "Characters", segment: "characters", icon: Users, end: false },
   { label: "Places", segment: "places", icon: MapPin, end: false },
   { label: "Voice", segment: "voice", icon: AudioLines, end: false },
+  { label: "Memory", segment: "memory", icon: NotebookPen, end: false },
 ] as const;
 
 function buildTo(storyId: string | undefined, segment: string) {
