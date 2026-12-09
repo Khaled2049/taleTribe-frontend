@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { SEOHead } from "@/components/seo/SEOHead";
 import { APP_NAME } from "@/config/seo";
+import { settingsPath } from "@/routes/Settings/paths";
 import { describeScopes } from "./mcpConsentScopes";
 
 const MCP_BASE = (
@@ -94,7 +95,7 @@ const McpConnect = () => {
         if (resp.status === 403) {
           // The allowlist refusal, by far the likeliest failure while MCP is
           // invite-only. It carries a specific remedy (request access from
-          // the profile page), so it must not collapse into the generic
+          // AI settings), so it must not collapse into the generic
           // "something went wrong".
           setStatus("denied");
           return;
@@ -157,12 +158,12 @@ const McpConnect = () => {
                 <CardDescription>
                   MCP connections are currently limited to approved accounts,
                   and this one hasn't been approved yet. Request access from
-                  your profile settings — once it's granted, restart the
-                  connection from your MCP client.
+                  your AI settings — once it's granted, restart the connection
+                  from your MCP client.
                 </CardDescription>
               </CardHeader>
               <CardFooter className="justify-end">
-                <Button onClick={() => navigate(`/profile/${user.uid}`)}>
+                <Button onClick={() => navigate(settingsPath("ai"))}>
                   Request access
                 </Button>
               </CardFooter>

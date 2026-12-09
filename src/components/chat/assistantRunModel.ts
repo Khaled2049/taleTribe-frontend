@@ -307,6 +307,12 @@ export async function assistantFailureForResponse(
 
 export function assistantFailureForStatus(status: number): AssistantFailure {
   switch (status) {
+    case 400:
+      return {
+        code: "model_not_available",
+        message:
+          "The selected model isn't available right now. Choose another model.",
+      };
     case 401:
       return {
         code: "unauthenticated",

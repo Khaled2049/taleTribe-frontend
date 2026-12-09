@@ -15,6 +15,7 @@ import {
   Users,
   ChevronRight,
   Moon,
+  Settings,
   Sun,
 } from "lucide-react";
 import { disconnectWalletIfConnected } from "@/blockchain/disconnectWallet";
@@ -39,6 +40,7 @@ const accountItems = [
   { icon: Shield, label: "Privacy Policy", to: "/privacy-policy" },
   { icon: HelpCircle, label: "Help & Support", to: "/help" },
   { icon: BookOpen, label: "My Shelf", to: "/user-stories" },
+  { icon: Settings, label: "Settings", to: "/settings" },
 ] as const;
 
 function SectionLabel({ children }: { children: string }) {

@@ -59,6 +59,7 @@ const Characters = lazy(() => import("./routes/Story/Characters"));
 const Plot = lazy(() => import("./routes/Story/Plot"));
 const Places = lazy(() => import("./routes/Story/Places"));
 const StoryVoice = lazy(() => import("./routes/Story/StoryVoice"));
+const StoryMemory = lazy(() => import("./routes/Story/StoryMemory"));
 const CreateStory = lazy(() => import("./routes/Story/CreateStory"));
 const PrivateRoute = lazy(() => import("./routes/PrivateRoute"));
 const PrivacyPolicy = lazy(() => import("./routes/Legal/PrivacyPolicy"));
@@ -85,6 +86,7 @@ const GuestbookPage = lazy(() => import("./routes/Guestbook/GuestbookPage"));
 const PeopleDirectory = lazy(
   () => import("./components/guestbook/PeopleDirectory"),
 );
+const SettingsPage = lazy(() => import("./routes/Settings/SettingsPage"));
 const GuestbookSettings = lazy(
   () => import("./routes/Guestbook/GuestbookSettings"),
 );
@@ -334,6 +336,16 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: "/settings/:section?",
+        element: (
+          <RequireAuth>
+            <Suspense fallback={<LoadingFallback />}>
+              <SettingsPage />
+            </Suspense>
+          </RequireAuth>
+        ),
+      },
+      {
         path: "/profile/:userId",
         element: (
           <Suspense fallback={<LoadingFallback />}>
@@ -482,6 +494,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<LoadingFallback />}>
                 <StoryVoice />
+              </Suspense>
+            ),
+          },
+          {
+            path: "memory",
+            element: (
+              <Suspense fallback={<LoadingFallback />}>
+                <StoryMemory />
               </Suspense>
             ),
           },

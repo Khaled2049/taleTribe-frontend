@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HELP_COMMAND,
+  parseModelCommand,
   parseSlashCommand,
 } from "@/components/chat/slashCommands";
 
@@ -25,6 +26,24 @@ describe("parseSlashCommand", () => {
       "/ help",
     ]) {
       expect(parseSlashCommand(text), text).toBeNull();
+    }
+  });
+});
+
+describe("parseModelCommand", () => {
+  it("reads the bare command and its argument", () => {
+    expect(parseModelCommand("/model")).toBe("");
+    expect(parseModelCommand("  /MODEL claude sonnet ")).toBe("claude sonnet");
+  });
+
+  it("leaves prose that merely starts like the command alone", () => {
+    for (const text of [
+      "/models",
+      "/modeling clay",
+      "model sonnet",
+      "use /model",
+    ]) {
+      expect(parseModelCommand(text), text).toBeNull();
     }
   });
 });
