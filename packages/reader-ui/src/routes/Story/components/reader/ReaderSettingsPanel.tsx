@@ -30,7 +30,7 @@ export const ReaderSettingsPanel: React.FC<ReaderSettingsPanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="fixed top-[calc(4rem_+_env(safe-area-inset-top))] right-4 z-50 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 p-6"
+      className="fixed top-[calc(3.25rem_+_env(safe-area-inset-top))] right-4 z-50 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 p-6"
     >
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold flex items-center gap-2 text-gray-900 dark:text-gray-100">
@@ -163,6 +163,20 @@ export const ReaderSettingsPanel: React.FC<ReaderSettingsPanelProps> = ({
             </span>
           </button>
         </div>
+      </div>
+
+      <div className="mb-6">
+        <label className="flex items-center justify-between gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
+          Show paragraph comments
+          <input
+            type="checkbox"
+            checked={settings.showParagraphComments !== false}
+            onChange={(e) =>
+              onUpdateSettings({ showParagraphComments: e.target.checked })
+            }
+            className="h-4 w-4 accent-blue-500"
+          />
+        </label>
       </div>
 
       {/* Text Align */}

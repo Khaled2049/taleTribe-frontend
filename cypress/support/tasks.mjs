@@ -145,10 +145,14 @@ async function listDocs(path) {
  * colliding. Assertions must therefore be scoped to the spec's own uid, never
  * to a global count.
  */
-async function storyData({ method = "GET", path, uid, body }) {
+async function storyData({ method = "GET", path, uid, body, ifMatch }) {
   const res = await fetch(`${STORY_DATA_URL}${path}`, {
     method,
-    headers: { "Content-Type": "application/json", "X-User-ID": uid },
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-ID": uid,
+      ...(ifMatch === undefined ? {} : { "If-Match": String(ifMatch) }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 404) return null;

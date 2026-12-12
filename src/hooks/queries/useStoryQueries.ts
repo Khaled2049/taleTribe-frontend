@@ -196,6 +196,7 @@ export function useUpdateStoryMetadata(userId: string | undefined) {
         targetAudience?: string;
         language?: string;
         copyright?: string;
+        paragraphCommentsOpen?: boolean;
         readerUpdate?: ReaderUpdate;
       };
     }) => {

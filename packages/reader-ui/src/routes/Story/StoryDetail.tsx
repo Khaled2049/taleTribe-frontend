@@ -100,7 +100,9 @@ const StoryDetail: React.FC = () => {
   const userRating = uid ? (viewerQuery.data?.rating ?? null) : null;
 
   const { data: comments = [], isPending: commentsLoading } = useComments(id);
-  const { upsert: upsertComment, remove: removeComment } = useCommentCache(id);
+  // A deleted comment with replies stays as a tombstone, so a delete refetches.
+  const { upsert: upsertComment, invalidate: reloadComments } =
+    useCommentCache(id);
 
   // Saved resume position (chapter + scroll), captured on load.
   const resumeRef = useRef<{
@@ -435,12 +437,12 @@ const StoryDetail: React.FC = () => {
       if (!id) return;
       try {
         await storySocialRepo.deleteComment(id, commentId);
-        removeComment(commentId);
+        await reloadComments();
       } catch (error) {
         console.error("Error deleting comment:", error);
       }
     },
-    [id, removeComment],
+    [id, reloadComments],
   );
 
   const handleEdit = useCallback(

@@ -15,6 +15,15 @@ import {
 import type { ParagraphStyle } from "@novelsync/story-data-client";
 import { HIGHLIGHT_COLORS } from "../../constants/readerThemes.js";
 import { cleanWord } from "../../hooks/useChapterModel.js";
+import type { ParagraphBubble } from "../../../../lib/paragraphComments.js";
+import { ParagraphCommentBubble } from "./ParagraphCommentBubble.js";
+
+export interface ParagraphCommentsView {
+  bubbles: ReadonlyMap<number, ParagraphBubble>;
+  activeIndex: number | null;
+  surface: string;
+  onOpen: (index: number, trigger: HTMLElement) => void;
+}
 
 interface ChapterContentRendererProps {
   model: ChapterModel;
@@ -24,6 +33,7 @@ interface ChapterContentRendererProps {
   activeMarkRef: React.RefObject<HTMLElement | null>;
   onWordClick: (word: string, x: number, y: number) => void;
   onHighlightClick: (id: string, x: number, y: number) => void;
+  paragraphComments?: ParagraphCommentsView;
 }
 
 const SEARCH_CLASS = "bg-amber-300/70 text-black rounded-[2px]";
@@ -37,6 +47,7 @@ const ChapterContentRendererBase: React.FC<ChapterContentRendererProps> = ({
   activeMarkRef,
   onWordClick,
   onHighlightClick,
+  paragraphComments,
 }) => {
   const handleDoubleClick = useCallback(() => {
     const selection = window.getSelection();
@@ -105,6 +116,33 @@ const ChapterContentRendererBase: React.FC<ChapterContentRendererProps> = ({
     [marks, activeMarkRef, onHighlightClick],
   );
 
+  // A commentable paragraph sits in a wrapper that holds its bubble outside the
+  // paragraph's own text, and carries the id deep links scroll to.
+  const withBubble = (block: ChapterBlock, element: React.ReactElement) => {
+    const index = block.paragraphIndex;
+    const bubble =
+      index === undefined ? undefined : paragraphComments?.bubbles.get(index);
+    if (index === undefined || !paragraphComments || !bubble) return element;
+    const active = paragraphComments.activeIndex === index;
+    return (
+      <div
+        key={block.key}
+        id={`p-${index}`}
+        data-active={active ? "true" : undefined}
+        className="group relative scroll-mt-24 pr-9 sm:pr-0 before:absolute before:-left-3 before:top-1 before:bottom-1 before:w-0.5 before:rounded before:bg-current before:opacity-0 before:transition-opacity before:content-[''] data-[active=true]:before:opacity-40"
+      >
+        {element}
+        <ParagraphCommentBubble
+          index={index}
+          count={bubble.count}
+          active={active}
+          surface={paragraphComments.surface}
+          onOpen={paragraphComments.onOpen}
+        />
+      </div>
+    );
+  };
+
   const renderBlock = (block: ChapterBlock, index: number) => {
     const { key } = block;
     const style = block.align ? { textAlign: block.align } : undefined;
@@ -154,25 +192,27 @@ const ChapterContentRendererBase: React.FC<ChapterContentRendererProps> = ({
       }
 
       case "blockquote":
-        return (
+        return withBubble(
+          block,
           <blockquote
             key={key}
             className="border-l-4 border-current opacity-70 pl-4 italic my-6 text-current"
             style={style}
           >
             {renderSegments(block.text ?? "", block.start, key, block.spans)}
-          </blockquote>
+          </blockquote>,
         );
 
       case "p":
-        return (
+        return withBubble(
+          block,
           <p
             key={key}
             className={paragraphClassName(model.blocks, index, paragraphStyle)}
             style={style}
           >
             {renderSegments(block.text ?? "", block.start, key, block.spans)}
-          </p>
+          </p>,
         );
 
       case "div":
