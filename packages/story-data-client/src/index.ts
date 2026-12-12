@@ -42,6 +42,7 @@ export type {
 export {
   guestbookRepo,
   type GuestbookReplyPage,
+  type GuestbookSettings,
 } from "./repos/GuestbookRepo.js";
 export {
   assistantThreadRepo,
@@ -101,3 +102,11 @@ export {
   storyWorldbuildingRepo,
   StoryWorldbuildingRepo,
 } from "./repos/StoryWorldbuildingRepo.js";
+
+export {
+  reviewRepo,
+  type Review,
+  type ReviewReply,
+  type ReviewStory,
+  type ReviewDraft,
+} from "./repos/ReviewRepo.js";

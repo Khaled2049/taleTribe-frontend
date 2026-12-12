@@ -1,3 +1,4 @@
+import { guestbookRepo } from "@novelsync/story-data-client";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Link,
@@ -18,7 +19,7 @@ import {
 } from "../../hooks/queries/publicStory.js";
 import { queryKeys } from "../../hooks/queries/queryKeys.js";
 import { storySocialRepo } from "@novelsync/story-data-client";
-import { useReaderViewer } from "../../runtime.js";
+import { useReaderViewer, useReaderEnvironment } from "../../runtime.js";
 import { useReaderIdentity } from "../../runtime.js";
 import {
   useComments,
@@ -64,6 +65,7 @@ const StoryDetail: React.FC = () => {
   const { id: routeParam } = useParams<{ id: string }>();
   const id = storyIdFromParam(routeParam);
   const { user } = useReaderViewer();
+  const { StoryEnding, StoryReviews } = useReaderEnvironment();
   const { uid, loading: authLoading } = useReaderIdentity();
   const queryClient = useQueryClient();
 
@@ -330,10 +332,12 @@ const StoryDetail: React.FC = () => {
     [goToChapter, activeIndex],
   );
 
-  const handleNextChapter = useCallback(
-    () => goToChapter(Math.min(activeIndex + 1, chapters.length - 1)),
-    [goToChapter, activeIndex, chapters.length],
-  );
+  const handleNextChapter = useCallback(() => {
+    if (activeIndex + 1 < chapters.length) {
+      guestbookRepo.recordEvent("continue");
+      goToChapter(activeIndex + 1);
+    }
+  }, [goToChapter, activeIndex, chapters.length]);
 
   const handleBackToDetails = useCallback(() => {
     if ((location.state as { fromDetails?: boolean } | null)?.fromDetails) {
@@ -681,6 +685,9 @@ const StoryDetail: React.FC = () => {
                 <div className="flex-1 h-px bg-ns-border" />
               </div>
 
+              {StoryReviews && !detailQuery.isPlaceholderData && (
+                <StoryReviews key={story.id} story={story} />
+              )}
               <StoryCommentsSection
                 comments={comments}
                 commentsLoading={commentsLoading}
@@ -756,6 +763,14 @@ const StoryDetail: React.FC = () => {
         onNextChapter={handleNextChapter}
         paragraphStyle={story.paragraphStyle}
         story={story}
+        ending={
+          StoryEnding &&
+          story.isPublished &&
+          !authLoading &&
+          uid !== story.userId ? (
+            <StoryEnding key={story.id + ":" + (uid ?? "")} story={story} />
+          ) : null
+        }
         resumeScrollPercent={resumeScrollPercent}
         onScrollPersist={handleScrollPersist}
       />

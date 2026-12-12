@@ -61,6 +61,7 @@ const WallPage: React.FC = () => {
   // their requests on a phone. Mount only what this breakpoint shows.
   const { isLgUp } = useBreakpoint();
   const [filter, setFilterState] = useState<WallFilter>("all");
+  const [kind, setKind] = useState<IGuestbookEntry["kind"]>();
   const [mode, setMode] = useStoredState(FEED_MODE_KEY, parseFeedMode);
   const [hintsDismissed, setHintsDismissed] = useStoredState(
     PAGER_HINTS_KEY,
@@ -86,7 +87,7 @@ const WallPage: React.FC = () => {
     fetchNextPage,
     hasNextPage,
     refetch,
-  } = useWallFeed(identityReady ? identity.uid : null, filter);
+  } = useWallFeed(identityReady ? identity.uid : null, filter, kind);
 
   const mutations = useGuestbookMutations(user?.uid ?? null);
 
@@ -149,7 +150,10 @@ const WallPage: React.FC = () => {
       void fetchNextPage();
     }
   }, [mode, inView, hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const handlePost = async (content: string) => {
+  const handlePost = async (
+    content: string,
+    options: Pick<IGuestbookEntry, "story" | "spoiler" | "kind" | "discovery">,
+  ) => {
     if (!user) return;
     setIsPosting(true);
     setPostError(null);
@@ -160,6 +164,7 @@ const WallPage: React.FC = () => {
       ownerId: user.uid,
       ownerUsername: user.username || undefined,
       content,
+      ...options,
       createdAt: new Date(),
       authorUsername: user.username || "unknown",
       authorId: user.uid,
@@ -170,6 +175,13 @@ const WallPage: React.FC = () => {
     };
     try {
       await mutations.createEntry(optimisticEntry);
+      setPage(1);
+      if (kind && kind !== (options.kind ?? "note")) setKind(undefined);
+      if (
+        filter === "following" ||
+        (filter === "community" && !options.discovery?.community)
+      )
+        setFilter("mine");
     } catch (err) {
       console.error("Error posting to wall:", err);
       setPostError(rateLimitMessage(err, "Failed to post. Please try again."));
@@ -211,9 +223,17 @@ const WallPage: React.FC = () => {
       <SEOHead title="Your guestbook" noindex />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-8 sm:py-9">
         <header className="mb-6">
-          <h1 className="font-heading text-3xl sm:text-[44px] text-ns-ink leading-none tracking-[-0.015em]">
-            Your guestbook
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-heading text-3xl sm:text-[44px] text-ns-ink leading-none tracking-[-0.015em]">
+              Your guestbook
+            </h1>
+            <Link
+              to="/guestbook/settings"
+              className="font-ui text-sm text-ns-accent underline underline-offset-4"
+            >
+              Personalize guestbook
+            </Link>
+          </div>
           <div className="mt-3.5">
             <GuestbookTabs active="wall" />
           </div>
@@ -265,6 +285,11 @@ const WallPage: React.FC = () => {
             <div ref={feedTopRef} className="flex flex-col gap-3 scroll-mt-4">
               <WallFilters
                 filter={filter}
+                kind={kind}
+                onKind={(next) => {
+                  setPage(1);
+                  setKind(next);
+                }}
                 onChange={setFilter}
                 onRefresh={() => refetch()}
                 isRefreshing={isRefetching && !isFetchingNextPage}
@@ -291,11 +316,15 @@ const WallPage: React.FC = () => {
                   Your wall is quiet
                 </p>
                 <p className="font-ui text-sm text-ns-ink-muted">
-                  {filter === "all"
-                    ? "Post something, or follow more writers in People."
-                    : filter === "following"
-                      ? "Nobody you follow has posted yet."
-                      : "Nothing on your own wall yet."}
+                  {kind
+                    ? "No matching posts. Try another post type."
+                    : filter === "community"
+                      ? "Only posts explicitly shared with Community appear here."
+                      : filter === "all"
+                        ? "Post something, or follow more writers in People."
+                        : filter === "following"
+                          ? "Nobody you follow has posted yet."
+                          : "Nothing on your own wall yet."}
                 </p>
               </div>
             ) : (

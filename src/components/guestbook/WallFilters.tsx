@@ -1,8 +1,11 @@
+import { labels } from "./discovery";
 import React from "react";
 import { WallFilter } from "@/hooks/queries/useGuestbookQueries";
 import { FeedRefreshButton } from "./FeedStatus";
 
 interface WallFiltersProps {
+  kind?: keyof typeof labels;
+  onKind: (kind?: keyof typeof labels) => void;
   filter: WallFilter;
   onChange: (filter: WallFilter) => void;
   onRefresh: () => void;
@@ -11,8 +14,9 @@ interface WallFiltersProps {
 
 const FILTERS: { value: WallFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "following", label: "People I follow" },
-  { value: "mine", label: "Just me" },
+  { value: "following", label: "Following" },
+  { value: "mine", label: "My Guestbook" },
+  { value: "community", label: "Community" },
 ];
 
 /**
@@ -22,6 +26,8 @@ const FILTERS: { value: WallFilter; label: string }[] = [
  */
 const WallFilters: React.FC<WallFiltersProps> = ({
   filter,
+  kind,
+  onKind,
   onChange,
   onRefresh,
   isRefreshing,
@@ -49,6 +55,23 @@ const WallFilters: React.FC<WallFiltersProps> = ({
       {/* Wrapped onto its own line the caption would otherwise sit flush right
           under the pills, reading as a stray fragment rather than a note. */}
       <span className="w-full sm:w-auto sm:ml-auto flex items-center gap-3 font-ui text-[12.5px] text-ns-ink-muted">
+        <select
+          className="bg-ns-surface text-ns-ink p-2 rounded-ns"
+          aria-label="Filter by post type"
+          value={kind ?? ""}
+          onChange={(e) =>
+            onKind(
+              (e.target.value || undefined) as keyof typeof labels | undefined,
+            )
+          }
+        >
+          <option value="">All types</option>
+          {Object.entries(labels).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
         Newest first
         <FeedRefreshButton onRefresh={onRefresh} isRefreshing={isRefreshing} />
       </span>

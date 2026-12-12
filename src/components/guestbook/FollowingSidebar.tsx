@@ -126,7 +126,7 @@ const FollowingSidebar: React.FC<FollowingProps> = ({
               Quiet week?
             </div>
             <p className="font-body text-[13px] leading-relaxed text-ns-ink-secondary">
-              Your wall only shows people you follow. Find more writers in{" "}
+              Follow writers to see their posts here. Find them in{" "}
               <Link
                 to="/guestbook/people"
                 className="text-ns-accent no-underline hover:underline"

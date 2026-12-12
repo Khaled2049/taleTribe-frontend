@@ -35,8 +35,16 @@ export function guestbookMutations(
   const filters = (ownerId: string) => ({
     predicate: ({ queryKey: k }: { queryKey: QueryKey }) =>
       k[0] === "guestbook" &&
-      ((k.length === 3 && k[1] === ownerId && k[2] === viewerId) ||
-        (k.length === 4 && k[1] === "wall" && k[3] === viewerId)),
+      (((k.length === 3 ||
+        (k.length === 4 &&
+          (k[3] === "question" ||
+            k[3] === "appreciation" ||
+            k[3] === "review"))) &&
+        k[1] === ownerId &&
+        k[2] === viewerId) ||
+        ((k.length === 4 || k.length === 5) &&
+          k[1] === "wall" &&
+          k[3] === viewerId)),
   });
 
   async function cancel(ownerId: string) {
@@ -114,11 +122,25 @@ export function guestbookMutations(
 
   function add(entry: IGuestbookEntry) {
     update(entry.ownerId, (data, key) => {
+      if (
+        key.length === 4 &&
+        key[1] === entry.ownerId &&
+        key[2] === viewerId &&
+        key[3] !== entry.kind
+      )
+        return data;
+      if (
+        key[1] === "wall" &&
+        key.length >= 4 &&
+        ((key[4] && key[4] !== entry.kind) ||
+          (key[2] === "community" && !entry.discovery?.community))
+      )
+        return data;
       // These creates are always authored by the viewer. "Mine" means the
       // viewer's wall, whereas "All" includes their authorship elsewhere.
       if (
         key[1] === "wall" &&
-        key.length === 4 &&
+        key.length >= 4 &&
         (key[2] === "following" ||
           (key[2] === "mine" && entry.ownerId !== viewerId))
       )
@@ -191,6 +213,11 @@ export function guestbookMutations(
         const created = await guestbookRepo.createEntry(
           optimistic.ownerId,
           optimistic.content,
+          optimistic.story?.id,
+          optimistic.spoiler,
+          undefined,
+          optimistic.kind,
+          optimistic.discovery,
         );
         await cancel(optimistic.ownerId);
         remove(optimistic.ownerId, optimistic.id);
@@ -211,6 +238,9 @@ export function guestbookMutations(
       await guestbookRepo.deleteEntry(entry.ownerId, entry.id);
       await cancel(entry.ownerId);
       remove(entry.ownerId, entry.id, true);
+      void client.invalidateQueries({
+        queryKey: ["guestbook-settings", entry.ownerId],
+      });
       refresh(entry.ownerId);
     },
 
