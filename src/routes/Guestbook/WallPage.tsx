@@ -2,7 +2,7 @@ import { useGuestbookMutations } from "@/hooks/queries/useGuestbookMutations";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useInView } from "react-intersection-observer";
 import { Link } from "react-router-dom";
-import { Loader, User } from "lucide-react";
+import { Loader, Settings2, User } from "lucide-react";
 import { FeedError } from "@/components/guestbook/FeedStatus";
 import {
   WallFeedSkeleton,
@@ -223,20 +223,19 @@ const WallPage: React.FC = () => {
       <SEOHead title="Your guestbook" noindex />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-8 sm:py-9">
         <header className="mb-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-heading text-3xl sm:text-[44px] text-ns-ink leading-none tracking-[-0.015em]">
-              Your guestbook
-            </h1>
-            <Link
-              to="/guestbook/settings"
-              className="font-ui text-sm text-ns-accent underline underline-offset-4"
-            >
-              Personalize guestbook
-            </Link>
-          </div>
-          <div className="mt-3.5">
-            <GuestbookTabs active="wall" />
-          </div>
+          <h1 className="sr-only">Your guestbook</h1>
+          <GuestbookTabs
+            active="wall"
+            action={
+              <Link
+                to="/guestbook/settings"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-ui text-sm font-medium text-ns-ink-secondary no-underline transition-colors hover:bg-ns-surface hover:text-ns-ink"
+              >
+                <Settings2 size={15} aria-hidden="true" />
+                Personalize
+              </Link>
+            }
+          />
         </header>
 
         {/* Mobile toolbar: the people list on the left as a drawer trigger, the
@@ -254,14 +253,14 @@ const WallPage: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)_268px] lg:gap-10">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[208px_minmax(0,1fr)_248px] lg:gap-14">
           {user && isLgUp && (
             <div className="hidden lg:sticky lg:top-6 lg:col-start-1 lg:row-start-1 lg:block">
               <FollowingSidebar following={user.following ?? []} />
             </div>
           )}
 
-          <div className="flex min-w-0 flex-col gap-[22px] lg:col-start-2 lg:row-start-1">
+          <div className="mx-auto flex w-full min-w-0 max-w-[660px] flex-col gap-6 lg:col-start-2 lg:row-start-1">
             {user ? (
               <WallComposer
                 currentUser={user}
@@ -282,7 +281,7 @@ const WallPage: React.FC = () => {
               </div>
             )}
 
-            <div ref={feedTopRef} className="flex flex-col gap-3 scroll-mt-4">
+            <div ref={feedTopRef} className="mt-2 scroll-mt-4">
               <WallFilters
                 filter={filter}
                 kind={kind}
@@ -328,19 +327,16 @@ const WallPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col gap-3.5">
+              <div className="-mt-4 flex flex-col">
                 {rows.map((row, i) => {
                   if (row.isDivider) {
                     return (
-                      <div
+                      <h2
                         key={`divider-${i}`}
-                        className="flex items-center gap-3.5 pt-3.5 pb-1"
+                        className="pb-3 pt-7 font-heading text-xl italic text-ns-ink-secondary"
                       >
-                        <span className="font-ui text-[11px] font-bold tracking-[0.14em] uppercase text-ns-ink-muted">
-                          {row.label}
-                        </span>
-                        <span className="flex-1 h-px bg-ns-border" />
-                      </div>
+                        {row.label}
+                      </h2>
                     );
                   }
                   const checkpoint =
@@ -391,7 +387,7 @@ const WallPage: React.FC = () => {
             )}
 
             {view === "posts" && (
-              <div className="flex justify-center border-t border-ns-border pt-5">
+              <div className="flex justify-center pt-2">
                 <FeedModeToggle mode={mode} onChange={setMode} />
               </div>
             )}
@@ -400,7 +396,7 @@ const WallPage: React.FC = () => {
           {/* Desktop only — on mobile this column's one interactive element is
               the toolbar menu above, so the card would just repeat it. */}
           {user && isLgUp && (
-            <div className="hidden lg:sticky lg:top-6 lg:col-start-3 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
+            <div className="hidden lg:sticky lg:top-6 lg:col-start-3 lg:row-start-1 lg:flex lg:flex-col lg:gap-10">
               <GuestbookAccessCard
                 userId={user.uid}
                 current={guestbookPolicy}

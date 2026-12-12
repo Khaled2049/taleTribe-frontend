@@ -9,7 +9,17 @@ import { SUPPORT_EMAIL } from "@/config/legal";
 import { guestbookRepo } from "@novelsync/story-data-client";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import React, { useState } from "react";
-import { ChevronUp, Trash2, MoreHorizontal } from "lucide-react";
+import {
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Heart,
+  MessageCircle,
+  MoreHorizontal,
+  Pin,
+  Trash2,
+} from "lucide-react";
+import { focusRing } from "./ComposerTools";
 import { Link } from "react-router-dom";
 import { IGuestbookEntry } from "@novelsync/story-data-client";
 import { IUser } from "@/types/IUser";
@@ -120,7 +130,7 @@ const WallPostCard: React.FC<WallPostCardProps> = React.memo(
 
     const replyLabel = replyCount
       ? repliesExpanded
-        ? `Hide ${replyCount} repl${replyCount === 1 ? "y" : "ies"}`
+        ? "Hide replies"
         : `${replyCount} repl${replyCount === 1 ? "y" : "ies"}`
       : repliesExpanded
         ? "Cancel"
@@ -138,44 +148,49 @@ const WallPostCard: React.FC<WallPostCardProps> = React.memo(
       if (!entry.review && !isTemporary && !hidden) setRepliesExpanded(true);
     };
 
+    const quiet = `inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 font-ui text-[13px] font-semibold text-ns-ink-muted transition-colors hover:bg-ns-surface hover:text-ns-ink disabled:opacity-50 ${focusRing}`;
+
     return (
       <article
         onClick={handleRowClick}
-        className="border border-ns-border rounded-ns-lg bg-ns-elevated px-5 py-[18px] cursor-pointer"
+        className="cursor-pointer border-t border-ns-border py-5"
       >
         {isPinned && (
-          <p className="mb-3 text-sm font-ui text-ns-accent">
-            Pinned to guestbook
+          <p className="mb-2 flex items-center gap-1.5 font-ui text-xs font-semibold text-ns-accent sm:pl-12">
+            <Pin size={12} aria-hidden="true" />
+            Pinned
           </p>
         )}
-        <div className="flex items-center gap-[11px]">
+        <div className="flex items-start gap-3">
           <div
-            className={`w-[38px] h-[38px] flex-shrink-0 rounded-full flex items-center justify-center text-white font-ui font-bold text-[15px] ${
-              isSelfAuthor ? "bg-ns-ink" : "bg-ns-accent"
+            aria-hidden="true"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-ui text-sm font-bold ${
+              isSelfAuthor ? "bg-ns-ink text-ns-bg" : "bg-ns-accent text-white"
             }`}
           >
             {initials}
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-ui text-[14.5px] leading-tight">
+          <div className="min-w-0 flex-1 pt-px">
+            <div className="flex flex-wrap items-baseline gap-x-2 font-ui text-[14.5px] leading-tight">
               <Link
                 to={`/profile/${entry.authorId}`}
                 onClick={(e) => e.stopPropagation()}
-                className="font-bold text-ns-ink no-underline hover:text-ns-accent hover:underline transition-colors"
+                className="font-bold text-ns-ink no-underline hover:text-ns-accent"
               >
                 @{authorUsername}
               </Link>
-              <span className="text-ns-ink-muted">
-                {" "}
-                · {formatRelativeTime(entry.createdAt, { suffix: true })}
+              <span className="text-[13px] text-ns-ink-muted">
+                {formatRelativeTime(entry.createdAt, { suffix: true })}
               </span>
             </div>
-            {contextLine && (
-              <div className="font-ui text-[12.5px] text-ns-ink-muted mt-px">
-                {entry.kind && entry.kind !== "note"
-                  ? labels[entry.kind] + " · "
-                  : ""}
-                {contextLine}
+            {(contextLine || (entry.kind && entry.kind !== "note")) && (
+              <div className="mt-0.5 flex flex-wrap gap-x-2 font-ui text-[12.5px] text-ns-ink-muted">
+                {entry.kind && entry.kind !== "note" && (
+                  <span className="font-semibold text-ns-accent">
+                    {labels[entry.kind]}
+                  </span>
+                )}
+                {contextLine && <span>{contextLine}</span>}
               </div>
             )}
           </div>
@@ -183,13 +198,13 @@ const WallPostCard: React.FC<WallPostCardProps> = React.memo(
           {!isTemporary && (
             <DropdownMenu>
               <DropdownMenuTrigger
-                className="flex-shrink-0 p-1.5 rounded-full text-ns-ink-muted hover:text-ns-ink hover:bg-ns-surface-hover transition-colors focus:outline-none disabled:opacity-40"
+                className={`-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-ns-ink-muted transition-colors hover:bg-ns-surface hover:text-ns-ink disabled:opacity-40 ${focusRing}`}
                 disabled={isDeleting || isTemporary}
                 aria-label="Entry options"
               >
                 <MoreHorizontal size={18} />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="w-48">
                 {isOwner && (
                   <DropdownMenuItem
                     disabled={pin.isPending || !settings.data}
@@ -267,105 +282,117 @@ const WallPostCard: React.FC<WallPostCardProps> = React.memo(
           )}
         </div>
 
-        {(hidden || entry.review) && <DiscoveryCards entry={entry} hidden />}
-        {entry.review && (
-          <div data-no-rowclick>
-            <ReviewCard
-              key={entry.review.id + ":" + entry.review.revision}
-              review={entry.review}
-              embedded
-            />
-          </div>
-        )}
-        {entry.spoiler && (
-          <button
-            type="button"
-            aria-expanded={!hidden}
-            className="mt-3 text-sm font-ui font-semibold text-ns-accent"
-            onClick={() => {
-              setRevealed(!revealed);
-              setRepliesExpanded(false);
-            }}
-          >
-            {hidden
-              ? "Show spoiler and discussion"
-              : "Hide spoiler and discussion"}
-          </button>
-        )}
-        {!entry.review && !hidden && (
-          <>
-            <p className="font-body text-[19px] leading-[1.5] text-ns-ink mt-3 whitespace-pre-wrap break-words [text-wrap:pretty]">
-              {entry.content}
-            </p>
-            <DiscoveryCards entry={entry} />
-            <Reactions
-              entry={entry}
-              enabled={!!currentUser && !isAuthor && !isTemporary}
-            />
-
-            <div className="flex items-center gap-1.5 mt-3.5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleUpvote();
-                }}
-                disabled={!currentUser || isVoting || isTemporary}
-                className={`flex items-center gap-1.5 px-3 py-[7px] rounded-full font-ui text-[13.5px] font-bold transition-colors disabled:opacity-50 ${
-                  hasUpvoted
-                    ? "bg-ns-accent-subtle text-ns-accent"
-                    : "bg-ns-surface text-ns-ink-secondary hover:bg-ns-surface-hover"
-                }`}
-              >
-                <ChevronUp size={15} />
-                {upvoteCount}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRepliesExpanded((prev) => !prev);
-                }}
-                className="px-3 py-[7px] rounded-full font-ui text-[13.5px] font-semibold text-ns-ink-secondary hover:bg-ns-surface-hover transition-colors"
-                disabled={isTemporary}
-                aria-expanded={repliesExpanded}
-              >
-                {replyLabel}
-              </button>
+        <div className="sm:pl-12">
+          {(hidden || entry.review) && <DiscoveryCards entry={entry} hidden />}
+          {entry.review && (
+            <div data-no-rowclick>
+              <ReviewCard
+                key={entry.review.id + ":" + entry.review.revision}
+                review={entry.review}
+                embedded
+              />
             </div>
+          )}
+          {entry.spoiler && (
+            <button
+              type="button"
+              aria-expanded={!hidden}
+              className={`mt-3 inline-flex items-center gap-1.5 rounded-full bg-ns-surface px-3 py-1.5 font-ui text-[13px] font-semibold text-ns-ink-secondary hover:text-ns-ink ${focusRing}`}
+              onClick={() => {
+                setRevealed(!revealed);
+                setRepliesExpanded(false);
+              }}
+            >
+              {hidden ? <Eye size={14} /> : <EyeOff size={14} />}
+              {hidden ? "Show spoiler" : "Hide spoiler"}
+            </button>
+          )}
+          {!entry.review && !hidden && (
+            <>
+              <p className="mt-2.5 whitespace-pre-wrap break-words font-body text-[19px] leading-[1.55] text-ns-ink [text-wrap:pretty]">
+                {entry.content}
+              </p>
+              <DiscoveryCards entry={entry} />
 
-            {isOwner && !isAuthor && !isTemporary ? (
-              <button
-                className="mt-3 text-sm text-ns-accent font-ui"
-                disabled={thanks.isPending}
-                onClick={() => thanks.mutate()}
-              >
-                {entry.thanked ? "Thanked · Undo" : "Say thank you"}
-              </button>
-            ) : (
-              entry.thanked && (
-                <p className="text-sm mt-3 text-ns-ink-secondary">
+              <div className="-ml-2.5 mt-3 flex flex-wrap items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleUpvote();
+                  }}
+                  disabled={!currentUser || isVoting || isTemporary}
+                  aria-pressed={hasUpvoted}
+                  aria-label={`Upvote, ${upvoteCount}`}
+                  className={`${quiet} aria-pressed:text-ns-accent`}
+                >
+                  <ChevronUp size={16} aria-hidden="true" />
+                  <span className="tabular-nums">{upvoteCount}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRepliesExpanded((prev) => !prev);
+                  }}
+                  className={quiet}
+                  disabled={isTemporary}
+                  aria-expanded={repliesExpanded}
+                >
+                  <MessageCircle size={15} aria-hidden="true" />
+                  {replyLabel}
+                </button>
+                <Reactions
+                  entry={entry}
+                  enabled={!!currentUser && !isAuthor && !isTemporary}
+                  className={quiet}
+                />
+                {isOwner && !isAuthor && !isTemporary && (
+                  <button
+                    type="button"
+                    className={`${quiet} aria-pressed:text-ns-accent`}
+                    disabled={thanks.isPending}
+                    aria-pressed={!!entry.thanked}
+                    onClick={() => thanks.mutate()}
+                  >
+                    <Heart
+                      size={15}
+                      aria-hidden="true"
+                      fill={entry.thanked ? "currentColor" : "none"}
+                    />
+                    {entry.thanked ? "Thanked" : "Thank"}
+                  </button>
+                )}
+              </div>
+              {entry.thanked && !(isOwner && !isAuthor) && (
+                <p className="mt-1 flex items-center gap-1.5 font-ui text-xs text-ns-ink-muted">
+                  <Heart
+                    size={12}
+                    className="text-ns-accent"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />
                   {entry.ownerUsername
                     ? "@" + entry.ownerUsername
                     : "The guestbook owner"}{" "}
                   said thank you
                 </p>
-              )
-            )}
+              )}
 
-            {repliesExpanded && (
-              <div data-no-rowclick className="mt-3.5">
-                <GuestbookReplies
-                  ownerId={entry.ownerId}
-                  entryId={entry.id}
-                  entryAuthorId={entry.authorId}
-                  currentUser={currentUser}
-                  onHide={() => setRepliesExpanded(false)}
-                />
-              </div>
-            )}
-          </>
-        )}
+              {repliesExpanded && (
+                <div data-no-rowclick className="mt-3">
+                  <GuestbookReplies
+                    ownerId={entry.ownerId}
+                    entryId={entry.id}
+                    entryAuthorId={entry.authorId}
+                    currentUser={currentUser}
+                    onHide={() => setRepliesExpanded(false)}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
         <ConfirmDialog
           open={showDeleteConfirm}
           onOpenChange={setShowDeleteConfirm}

@@ -10,9 +10,16 @@ import {
 import { toast } from "sonner";
 import { BookLabel } from "./NoteOptions";
 import { stamps } from "./discovery";
+import { focusRing } from "./ComposerTools";
+import { Bookmark, BookmarkCheck, SmilePlus, Users } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
-const action =
-  "text-sm font-ui underline underline-offset-4 text-ns-ink-secondary hover:text-ns-accent";
+const action = `font-ui text-[13px] text-ns-ink-secondary hover:text-ns-accent ${focusRing}`;
 function useSaved(uid: string) {
   const client = useQueryClient();
   const queryKey = ["saved-stories", uid];
@@ -51,9 +58,9 @@ function Book({
   const { list, toggle } = useSaved(preview ? "" : (uid ?? ""));
   const saved = list.data?.some((b) => b.id === story.id);
   return (
-    <div className="flex gap-2 items-center mt-3 bg-ns-surface rounded-ns p-2">
+    <div className="mt-3 flex items-center gap-2 rounded-ns-lg border border-ns-border p-2 pr-3 transition-colors hover:border-ns-border-strong">
       <Link
-        className="flex items-center gap-3 min-w-0 flex-1 hover:underline"
+        className={`flex min-w-0 flex-1 items-center gap-3 rounded-ns ${focusRing}`}
         onClick={() => {
           if (!shelf) guestbookRepo.recordEvent("story-open");
         }}
@@ -75,14 +82,22 @@ function Book({
         ) : (
           <button
             type="button"
-            className={action + " shrink-0"}
+            className={`${action} inline-flex shrink-0 items-center gap-1.5 rounded-full ${saved ? "text-ns-accent" : ""}`}
             disabled={toggle.isPending || !list.data}
+            aria-pressed={!!saved}
             title={
               saved ? "Remove from private saves" : "Save privately to My Shelf"
             }
             onClick={() => toggle.mutate({ id: story.id, save: !saved })}
           >
-            {saved ? "Remove save" : "Save for later"}
+            {saved ? (
+              <BookmarkCheck size={15} aria-hidden="true" />
+            ) : (
+              <Bookmark size={15} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {saved ? "Saved" : "Save for later"}
+            </span>
           </button>
         ))}
     </div>
@@ -128,9 +143,9 @@ export function DiscoveryCards({
       {!hidden && (
         <>
           {chapter && entry.story && (
-            <div className="mt-2 pl-3 border-l-2 border-ns-border">
+            <div className="mt-3 border-l-2 border-ns-accent pl-4">
               {chapter.quote && (
-                <blockquote className="text-lg font-body italic whitespace-pre-wrap break-words">
+                <blockquote className="mb-1 whitespace-pre-wrap break-words font-body text-lg italic text-ns-ink">
                   “{chapter.quote}”
                 </blockquote>
               )}
@@ -149,9 +164,14 @@ export function DiscoveryCards({
           {club && (
             <Link
               to={`/book-clubs/${club.id}`}
-              className="block mt-3 p-3 rounded-ns bg-ns-surface font-heading text-lg hover:underline break-words"
+              className={`mt-3 block break-words rounded-ns-lg border border-ns-border px-4 py-3 no-underline transition-colors hover:border-ns-border-strong ${focusRing}`}
             >
-              Book club · {club.name}
+              <span className="block font-ui text-xs text-ns-ink-muted">
+                Book club
+              </span>
+              <span className="font-heading text-xl text-ns-ink">
+                {club.name}
+              </span>
             </Link>
           )}
           {(signature || stamp) && (
@@ -170,7 +190,8 @@ export function DiscoveryCards({
         </>
       )}
       {community && (
-        <p className="mt-2 font-ui text-xs text-ns-ink-secondary">
+        <p className="mt-3 flex items-center gap-1.5 font-ui text-xs text-ns-ink-muted">
+          <Users size={12} aria-hidden="true" />
           Shared with Community
         </p>
       )}
@@ -186,9 +207,11 @@ const reactions = {
 export function Reactions({
   entry,
   enabled,
+  className = "",
 }: {
   entry: IGuestbookEntry;
   enabled: boolean;
+  className?: string;
 }) {
   const client = useQueryClient();
   const { reactions: counts, myReaction } = entry.discovery ?? {};
@@ -204,26 +227,52 @@ export function Reactions({
       toast.error("Couldn’t update reaction. Try again.");
     },
   });
+  const given = Object.entries(reactions).filter(([key]) => counts?.[key]);
+  const summary = given.map(([key, label]) => (
+    <span key={key} className={myReaction === key ? "text-ns-accent" : ""}>
+      {label} <span className="tabular-nums">{counts?.[key]}</span>
+    </span>
+  ));
+  if (!enabled)
+    return given.length ? (
+      <span className="flex flex-wrap gap-x-3 px-2.5 font-ui text-[13px] text-ns-ink-muted">
+        {summary}
+      </span>
+    ) : null;
   return (
-    <div className="flex flex-wrap gap-3 font-ui text-xs text-ns-ink-secondary empty:hidden mt-3">
-      {Object.entries(reactions).map(([key, label]) =>
-        enabled ? (
-          <button
-            type="button"
-            className="aria-pressed:text-ns-accent aria-pressed:underline underline-offset-4 py-1"
-            aria-pressed={myReaction === key}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={react.isPending}
+        aria-label={
+          myReaction
+            ? `Reacted: ${reactions[myReaction as keyof typeof reactions]}`
+            : "React"
+        }
+        className={`${className} ${myReaction ? "text-ns-accent" : ""}`}
+      >
+        <SmilePlus size={15} aria-hidden="true" />
+        {given.length ? (
+          <span className="flex flex-wrap gap-x-3 font-medium">{summary}</span>
+        ) : (
+          "React"
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
+        {Object.entries(reactions).map(([key, label]) => (
+          <DropdownMenuCheckboxItem
             key={key}
-            disabled={react.isPending}
-            onClick={() => react.mutate(key)}
+            checked={myReaction === key}
+            onSelect={() => react.mutate(key)}
           >
-            {label} {counts?.[key] || ""}
-          </button>
-        ) : counts?.[key] ? (
-          <span key={key}>
-            {label} {counts[key]}
-          </span>
-        ) : null,
-      )}
-    </div>
+            {label}
+            {counts?.[key] ? (
+              <span className="ml-auto pl-3 tabular-nums text-ns-ink-muted">
+                {counts[key]}
+              </span>
+            ) : null}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
