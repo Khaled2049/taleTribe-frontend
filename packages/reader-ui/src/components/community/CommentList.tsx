@@ -10,10 +10,11 @@ interface CommentListProps {
   onReply: (parentId: string, message: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
   onEdit: (commentId: string, newMessage: string) => Promise<void>;
-  onLike: (commentId: string, liked: boolean) => Promise<void>;
+  onLike?: (commentId: string, liked: boolean) => Promise<void>;
   onCopyLink?: (commentId: string) => void;
   canModerate?: boolean;
   readOnly?: boolean;
+  compact?: boolean;
   emptyText?: string;
 }
 
@@ -28,6 +29,7 @@ export const CommentList: React.FC<CommentListProps> = React.memo(
     onCopyLink,
     canModerate,
     readOnly,
+    compact,
     emptyText = "No comments yet",
   }) => {
     const topLevelComments = comments.filter((comment) => !comment.parentId);
@@ -47,6 +49,7 @@ export const CommentList: React.FC<CommentListProps> = React.memo(
             onCopyLink={onCopyLink}
             canModerate={canModerate}
             readOnly={readOnly}
+            compact={compact}
             depth={0}
           />
         ))}

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { MessageCircle, Edit2, Trash2, Heart, Link2 } from "lucide-react";
 import { Comment as CommentType } from "@novelsync/story-data-client";
 import { ReaderUser } from "../../runtime.js";
+import { isSubmitKey } from "./enterToSubmit.js";
 
 interface CommentProps {
   comment: CommentType;
@@ -12,12 +13,15 @@ interface CommentProps {
   onReply: (parentId: string, message: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
   onEdit: (commentId: string, newMessage: string) => Promise<void>;
-  onLike: (commentId: string, liked: boolean) => Promise<void>;
+  /** Omit to hide the like button. */
+  onLike?: (commentId: string, liked: boolean) => Promise<void>;
   onCopyLink?: (commentId: string) => void;
   /** The viewer may remove anyone's comment: the story's writer or an admin. */
   canModerate?: boolean;
   /** New replies are closed. */
   readOnly?: boolean;
+  /** For the narrow paragraph panel: no thread lines, icon-only actions. */
+  compact?: boolean;
   depth: number;
 }
 
@@ -45,6 +49,7 @@ export const Comment: React.FC<CommentProps> = React.memo(
     onCopyLink,
     canModerate = false,
     readOnly = false,
+    compact = false,
     depth,
   }) => {
     const [isEditing, setIsEditing] = useState(false);
@@ -93,7 +98,7 @@ export const Comment: React.FC<CommentProps> = React.memo(
       <div
         id={`comment-${comment.id}`}
         data-cy="comment"
-        className={`${INDENT[Math.min(depth, INDENT.length - 1)]} mt-2 pl-4 border-l-2 border-gray-200 dark:border-gray-700 transition-all`}
+        className={`${INDENT[Math.min(depth, INDENT.length - 1)]} mt-2 pl-4 transition-all ${compact ? "" : "border-l-2 border-gray-200 dark:border-gray-700"}`}
       >
         <div className="p-4 rounded-lg border border-gray-300 dark:border-gray-700 shadow-md bg-white dark:bg-gray-900 transition-colors">
           {/* Error Message */}
@@ -136,6 +141,12 @@ export const Comment: React.FC<CommentProps> = React.memo(
                   <textarea
                     value={editedMessage}
                     onChange={(e) => setEditedMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (compact && isSubmitKey(e)) {
+                        e.preventDefault();
+                        if (!isLoading) void handleEdit();
+                      }
+                    }}
                     className="w-full p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-dark-green dark:focus:ring-light-green transition-all disabled:opacity-50"
                     rows={3}
                     disabled={isLoading}
@@ -165,62 +176,72 @@ export const Comment: React.FC<CommentProps> = React.memo(
 
               {/* Comment Actions */}
               <div className="flex items-center gap-4 mt-3 text-sm">
-                <button
-                  data-cy="comment-like"
-                  onClick={() => onLike(comment.id, !comment.likedByMe)}
-                  className={`flex items-center gap-1 transition-colors disabled:opacity-50 ${
-                    comment.likedByMe
-                      ? "text-ns-accent"
-                      : "text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
-                  }`}
-                  disabled={!currentUser}
-                  aria-pressed={comment.likedByMe}
-                  aria-label={
-                    comment.likedByMe ? "Remove like" : "Like comment"
-                  }
-                >
-                  <Heart
-                    size={16}
-                    className={comment.likedByMe ? "fill-current" : undefined}
-                  />
-                  {comment.likeCount > 0 && comment.likeCount}
-                </button>
+                {onLike && (
+                  <button
+                    data-cy="comment-like"
+                    onClick={() => onLike(comment.id, !comment.likedByMe)}
+                    className={`flex items-center gap-1 transition-colors disabled:opacity-50 ${
+                      comment.likedByMe
+                        ? "text-ns-accent"
+                        : "text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                    }`}
+                    disabled={!currentUser}
+                    aria-pressed={comment.likedByMe}
+                    aria-label={
+                      comment.likedByMe ? "Remove like" : "Like comment"
+                    }
+                  >
+                    <Heart
+                      size={16}
+                      className={comment.likedByMe ? "fill-current" : undefined}
+                    />
+                    {comment.likeCount > 0 && comment.likeCount}
+                  </button>
+                )}
                 {depth < MAX_DEPTH && !readOnly && (
                   <button
                     onClick={() => setIsReplying(!isReplying)}
+                    title="Reply"
+                    aria-label="Reply"
                     className="flex items-center gap-1 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
                     disabled={isLoading}
                   >
                     <MessageCircle size={16} />
-                    Reply
+                    {!compact && "Reply"}
                   </button>
                 )}
                 {onCopyLink && (
                   <button
                     onClick={() => onCopyLink(comment.id)}
+                    title="Copy link"
+                    aria-label="Copy link"
                     className="flex items-center gap-1 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
                   >
                     <Link2 size={16} />
-                    Copy link
+                    {!compact && "Copy link"}
                   </button>
                 )}
                 {currentUser?.uid === comment.userId && (
                   <>
                     <button
                       onClick={() => setIsEditing(true)}
+                      title="Edit"
+                      aria-label="Edit"
                       className="flex items-center gap-1 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
                       disabled={isLoading}
                     >
                       <Edit2 size={16} />
-                      Edit
+                      {!compact && "Edit"}
                     </button>
                     <button
                       onClick={() => onDelete(comment.id)}
+                      title="Delete"
+                      aria-label="Delete"
                       className="flex items-center gap-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
                       disabled={isLoading}
                     >
                       <Trash2 size={16} />
-                      Delete
+                      {!compact && "Delete"}
                     </button>
                   </>
                 )}
@@ -228,11 +249,13 @@ export const Comment: React.FC<CommentProps> = React.memo(
                   <button
                     data-cy="comment-remove"
                     onClick={() => onDelete(comment.id)}
+                    title="Remove"
+                    aria-label="Remove"
                     className="flex items-center gap-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
                     disabled={isLoading}
                   >
                     <Trash2 size={16} />
-                    Remove
+                    {!compact && "Remove"}
                   </button>
                 )}
               </div>
@@ -243,6 +266,12 @@ export const Comment: React.FC<CommentProps> = React.memo(
                   <textarea
                     value={replyMessage}
                     onChange={(e) => setReplyMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (compact && isSubmitKey(e)) {
+                        e.preventDefault();
+                        if (!isLoading) void handleReply();
+                      }
+                    }}
                     placeholder="Write a reply..."
                     className="w-full p-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:ring-2 focus:ring-dark-green dark:focus:ring-light-green transition-all disabled:opacity-50"
                     rows={3}
@@ -286,6 +315,7 @@ export const Comment: React.FC<CommentProps> = React.memo(
                 onCopyLink={onCopyLink}
                 canModerate={canModerate}
                 readOnly={readOnly}
+                compact={compact}
                 depth={depth + 1}
               />
             ))}

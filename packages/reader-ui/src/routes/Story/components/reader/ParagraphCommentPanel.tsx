@@ -31,8 +31,6 @@ interface ParagraphCommentPanelProps {
   storyId: string;
   chapterId: string;
   target: ParagraphThreadTarget;
-  /** The paragraph's current text, quoted at the top of the panel. */
-  excerpt?: string;
   theme: Theme;
   currentUser: ReaderUser | null;
   /** Comments are closed: the thread is readable, the composer is not shown. */
@@ -43,15 +41,6 @@ interface ParagraphCommentPanelProps {
   focusCommentId?: string;
   onCopyLink: (commentId: string) => void;
   onClose: () => void;
-}
-
-const EXCERPT_LIMIT = 220;
-
-function shorten(text: string) {
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > EXCERPT_LIMIT
-    ? `${clean.slice(0, EXCERPT_LIMIT).replace(/\s+\S*$/, "")}…`
-    : clean;
 }
 
 /** A root comment with every reply below it, for the detached view. */
@@ -77,7 +66,6 @@ export const ParagraphCommentPanel: React.FC<ParagraphCommentPanelProps> = ({
   storyId,
   chapterId,
   target,
-  excerpt,
   theme,
   currentUser,
   readOnly = false,
@@ -89,7 +77,6 @@ export const ParagraphCommentPanel: React.FC<ParagraphCommentPanelProps> = ({
 }) => {
   const { requestSignIn } = useReaderEnvironment();
   const panelRef = useRef<HTMLElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const detached = target === "detached";
 
@@ -98,7 +85,7 @@ export const ParagraphCommentPanel: React.FC<ParagraphCommentPanelProps> = ({
   const comments = useMemo(() => thread.data ?? [], [thread.data]);
 
   useEffect(() => {
-    headingRef.current?.focus();
+    panelRef.current?.focus();
     setProblem(null);
   }, [target]);
 
@@ -193,70 +180,53 @@ export const ParagraphCommentPanel: React.FC<ParagraphCommentPanelProps> = ({
     [guarded, cache, storyId, thread.data, currentUser, isAdmin, isStoryOwner],
   );
 
-  const handleLike = useCallback(
-    (commentId: string, liked: boolean) =>
-      guarded(async () => {
-        cache.upsert(
-          await storySocialRepo.setCommentLike(storyId, commentId, liked),
-        );
-      }),
-    [guarded, cache, storyId],
-  );
-
   const listProps = {
     currentUser,
     onReply: handleReply,
     onDelete: handleDelete,
     onEdit: handleEdit,
-    onLike: handleLike,
     onCopyLink: detached ? undefined : onCopyLink,
     canModerate: isStoryOwner || isAdmin,
     readOnly: readOnly || !currentUser,
+    compact: true,
   };
 
+  const count = comments.filter((c) => !c.removed).length;
+
+  // The lg top offset is ReaderTopBar's height, so the panel sits flush under it.
   return (
     <aside
       ref={panelRef}
       data-cy="paragraph-comment-panel"
+      tabIndex={-1}
       aria-label={detached ? "Comments on earlier text" : "Paragraph comments"}
       className={`fixed z-50 flex flex-col shadow-2xl border ${theme.panel} ${theme.text} ${theme.border}
         inset-x-0 bottom-0 max-h-[75vh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]
-        lg:inset-x-auto lg:right-0 lg:top-[calc(4rem_+_env(safe-area-inset-top))] lg:bottom-0 lg:max-h-none lg:w-[26rem] lg:rounded-none lg:border-y-0 lg:border-r-0`}
+        lg:inset-x-auto lg:right-0 lg:top-[calc(45px_+_env(safe-area-inset-top))] lg:bottom-0 lg:max-h-none lg:w-[26rem] lg:rounded-none lg:border-y-0 lg:border-r-0 outline-none`}
     >
       <header
-        className={`flex items-start justify-between gap-3 border-b px-5 py-4 ${theme.border}`}
+        className={`flex items-center justify-between gap-3 border-b px-4 py-1.5 ${theme.border}`}
       >
-        <div className="min-w-0">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="font-ui text-sm font-semibold outline-none"
-          >
-            {detached ? "On earlier text" : "Comments on this paragraph"}
-          </h2>
-          {detached ? (
-            <p className="mt-1 font-ui text-xs opacity-70">
-              The passages these comments were written on have since changed.
-            </p>
-          ) : (
-            excerpt && (
-              <blockquote className="mt-2 border-l-2 border-current pl-3 text-sm italic opacity-70">
-                {shorten(excerpt)}
-              </blockquote>
-            )
-          )}
-        </div>
+        <h2 className="font-ui text-xs font-medium uppercase tracking-wide opacity-60">
+          {detached ? "On earlier text" : "Comments"}
+          {count > 0 && ` · ${count}`}
+        </h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close comments"
-          className={`shrink-0 rounded p-1 ${theme.hover}`}
+          className={`-mr-1 shrink-0 rounded p-1 opacity-70 hover:opacity-100 ${theme.hover}`}
         >
-          <X size={18} />
+          <X size={16} />
         </button>
       </header>
 
       <div className="flex-1 overflow-y-auto px-3 py-4">
+        {detached && (
+          <p className="mx-2 mb-3 font-ui text-xs opacity-70">
+            The passages these comments were written on have since changed.
+          </p>
+        )}
         {problem && (
           <p
             role="alert"
@@ -267,7 +237,11 @@ export const ParagraphCommentPanel: React.FC<ParagraphCommentPanelProps> = ({
         )}
 
         {!detached && !readOnly && currentUser && (
-          <CommentInput currentUser={currentUser} onSubmit={handleCreate} />
+          <CommentInput
+            currentUser={currentUser}
+            onSubmit={handleCreate}
+            compact
+          />
         )}
         {!detached && !readOnly && !currentUser && (
           <div className="mx-2 mb-4 font-ui text-sm opacity-80">

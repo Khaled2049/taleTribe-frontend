@@ -99,13 +99,11 @@ describe("Paragraph comments", () => {
     cy.get("#p-1 [data-cy=paragraph-comment-bubble]", { timeout: 20000 })
       .should("have.attr", "data-count", "+")
       .click({ force: true });
-    cy.get("[data-cy=paragraph-comment-panel]")
-      .should("contain", "The flats ran white")
-      .within(() => {
-        cy.get("[data-cy=comment-input]").type("The white flats are vivid.");
-        cy.get("[data-cy=comment-submit]").click();
-        cy.get("[data-cy=comment]").should("contain", "The white flats");
-      });
+    cy.get("[data-cy=paragraph-comment-panel]").within(() => {
+      cy.get("[data-cy=comment-input]").type("The white flats are vivid.");
+      cy.get("[data-cy=comment-submit]").click();
+      cy.get("[data-cy=comment]").should("contain", "The white flats");
+    });
     cy.location("hash").should("eq", "#p-1");
     cy.get("#p-1 [data-cy=paragraph-comment-bubble]").should(
       "have.attr",
@@ -118,7 +116,6 @@ describe("Paragraph comments", () => {
     seedComment(2, "What is in the well?").then((comment) => {
       cy.visit(readerPath(`#p-2/c-${comment.id}`));
       cy.get("[data-cy=paragraph-comment-panel]", { timeout: 20000 })
-        .should("contain", "Nobody spoke of the well")
         .find(`#comment-${comment.id}`)
         .should("contain", "What is in the well?");
     });

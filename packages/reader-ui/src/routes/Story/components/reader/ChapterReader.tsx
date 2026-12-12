@@ -265,15 +265,6 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     )?.paragraphIndex;
   }, [selection, bubbles, commentsOpen, model.blocks]);
 
-  const openThreadExcerpt =
-    openThread && openThread.target !== "detached"
-      ? model.blocks.find(
-          (b) =>
-            openThread.target !== "detached" &&
-            b.paragraphIndex === openThread.target.index,
-        )?.text
-      : undefined;
-
   // Scroll progress (live value + save/restore)
   const handlePersist = useCallback(
     (percent: number) => onScrollPersist?.(percent),
@@ -497,7 +488,6 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           storyId={storyId}
           chapterId={currentChapter.id}
           target={openThread.target}
-          excerpt={openThreadExcerpt}
           theme={currentTheme}
           currentUser={currentUser}
           readOnly={!commentsOpen}
