@@ -1,4 +1,4 @@
-import React from "react";
+import React, { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuthContext } from "@/contexts/AuthContext";
 
@@ -8,6 +8,13 @@ interface GuestbookTabsProps {
   active: GuestbookTab;
   /** "{n} entries", shown right-aligned. */
   trailingCount?: number;
+  /** Right-aligned control, such as a settings link. */
+  action?: ReactNode;
+  /**
+   * The owner's username on someone else's guestbook. It shows as the active
+   * tab in teal, so red always marks your own guestbook and teal someone else's.
+   */
+  visiting?: string;
 }
 
 const tabClass = (isActive: boolean) => `
@@ -16,15 +23,22 @@ const tabClass = (isActive: boolean) => `
   ${isActive ? "text-ns-ink" : "text-ns-ink-secondary hover:text-ns-ink"}
 `;
 
-const Underline = () => (
-  <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-ns-accent" />
+const Underline = ({ teal = false }: { teal?: boolean }) => (
+  <span
+    className={`absolute -bottom-px inset-x-0 h-0.5 rounded-full ${
+      teal ? "bg-ns-teal" : "bg-ns-accent"
+    }`}
+  />
 );
 
 const GuestbookTabs: React.FC<GuestbookTabsProps> = ({
   active,
   trailingCount,
+  action,
+  visiting,
 }) => {
   const { user } = useAuthContext();
+  const wallActive = active === "wall" && !visiting;
 
   return (
     <nav
@@ -34,11 +48,11 @@ const GuestbookTabs: React.FC<GuestbookTabsProps> = ({
       {user && (
         <Link
           to="/guestbook"
-          aria-current={active === "wall" ? "page" : undefined}
-          className={tabClass(active === "wall")}
+          aria-current={wallActive ? "page" : undefined}
+          className={tabClass(wallActive)}
         >
           Wall
-          {active === "wall" && <Underline />}
+          {wallActive && <Underline />}
         </Link>
       )}
 
@@ -51,11 +65,23 @@ const GuestbookTabs: React.FC<GuestbookTabsProps> = ({
         {active === "people" && <Underline />}
       </Link>
 
+      {visiting && (
+        <span
+          aria-current="page"
+          className={tabClass(true) + " min-w-0 truncate"}
+        >
+          @{visiting}
+          <Underline teal />
+        </span>
+      )}
+
       {trailingCount !== undefined && (
         <span className="ml-auto font-ui text-[13px] text-ns-ink-muted pb-2">
           {trailingCount} {trailingCount === 1 ? "entry" : "entries"}
         </span>
       )}
+
+      {action && <div className="ml-auto pb-1.5">{action}</div>}
     </nav>
   );
 };

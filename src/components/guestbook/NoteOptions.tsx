@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, X } from "lucide-react";
+import { BookOpen, EyeOff, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
@@ -8,6 +8,7 @@ import {
   type IGuestbookEntry,
 } from "@novelsync/story-data-client";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { Chip, ToolButton, focusRing } from "./ComposerTools";
 
 export type NoteExtras = Pick<
   IGuestbookEntry,
@@ -42,8 +43,7 @@ export function BookLabel({ story }: { story: Book }) {
   );
 }
 
-const row =
-  "flex w-full items-center gap-3 p-2 rounded-ns hover:bg-ns-surface-hover";
+const row = "flex w-full items-center gap-3 p-2 rounded-ns hover:bg-ns-surface";
 
 export function AttachedStory({ story }: { story: Book }) {
   return (
@@ -86,9 +86,10 @@ export function StoryPicker({
     getNextPageParam: (page) => page.cursor ?? undefined,
     enabled: !short,
   });
+  const note = "px-2 py-3 text-[13px] text-ns-ink-muted";
   return (
     <div
-      className="my-2 border border-ns-border rounded-ns p-2"
+      className="rounded-ns-lg border border-ns-border bg-ns-elevated p-1.5"
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target instanceof HTMLInputElement)
           e.preventDefault();
@@ -101,30 +102,34 @@ export function StoryPicker({
         placeholder={
           ownOnly
             ? "Search your published stories"
-            : "Search all published stories by title or author"
+            : "Search by title or author"
         }
-        className="w-full bg-ns-surface rounded-ns p-2 text-ns-ink"
+        className={`w-full rounded-ns border-0 bg-ns-surface px-3 py-2 font-ui text-sm text-ns-ink placeholder:text-ns-ink-muted ${focusRing}`}
         value={term}
         onChange={(e) => setTerm(e.target.value)}
       />
-      <div className="max-h-60 overflow-y-auto mt-2" aria-live="polite">
+      <div className="mt-1 max-h-60 overflow-y-auto" aria-live="polite">
         {waiting || short ? (
-          "Enter at least 3 characters to search."
+          <p className={note}>Type at least 3 characters to search.</p>
         ) : query.isError ? (
-          <button type="button" onClick={() => query.refetch()}>
+          <button
+            type="button"
+            className={note + " text-ns-accent"}
+            onClick={() => query.refetch()}
+          >
             Couldn’t load stories. Try again
           </button>
         ) : !query.data ? (
-          "Loading stories…"
+          <p className={note}>Loading stories…</p>
         ) : (
           <>
-            {!search && (
-              <p className="text-ns-ink-muted px-2">
+            {!search && query.data.pages[0].stories.length > 0 && (
+              <p className="px-2 pb-1 pt-2 text-xs text-ns-ink-muted">
                 Published by the guestbook owner
               </p>
             )}
             {!query.data.pages[0].stories.length && (
-              <p className="p-2">
+              <p className={note}>
                 {search
                   ? "No matches. Try another title or author."
                   : ownOnly
@@ -145,7 +150,7 @@ export function StoryPicker({
                   <button
                     key={book.id}
                     type="button"
-                    className={row}
+                    className={`${row} ${focusRing}`}
                     onClick={() => select(story)}
                   >
                     <BookLabel story={story} />
@@ -155,6 +160,7 @@ export function StoryPicker({
             {query.hasNextPage && (
               <button
                 type="button"
+                className={note + " font-semibold text-ns-accent"}
                 disabled={query.isFetchingNextPage}
                 onClick={() => query.fetchNextPage()}
               >
@@ -181,17 +187,14 @@ export function NoteOptions({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <fieldset
-      disabled={disabled}
-      className="min-w-0 text-sm font-ui text-ns-ink-secondary py-2"
-    >
+    <fieldset disabled={disabled} className="min-w-0 py-2 font-ui text-sm">
       {value.story && (
-        <div className="flex items-center gap-3 p-2 mb-2 rounded-ns bg-ns-surface">
+        <div className="mb-2 flex items-center gap-3 rounded-ns-lg border border-ns-border p-2">
           <BookLabel story={value.story} />
           <button
             type="button"
-            className="p-2"
             aria-label="Remove story"
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-ns-ink-muted hover:bg-ns-surface hover:text-ns-ink ${focusRing}`}
             onClick={() =>
               onChange({
                 ...value,
@@ -200,40 +203,49 @@ export function NoteOptions({
               })
             }
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}
-      <div className="flex gap-3 flex-wrap items-center justify-between">
+      {open && !disabled && (
+        <div className="mb-2">
+          <StoryPicker
+            ownerId={ownerId}
+            select={(story) => {
+              onChange({ ...value, story });
+              setOpen(false);
+            }}
+          />
+        </div>
+      )}
+      {value.spoiler && (
+        <div className="mb-2">
+          <Chip
+            removeLabel="Remove spoiler warning"
+            onRemove={() => onChange({ ...value, spoiler: false })}
+          >
+            Hidden as a spoiler
+          </Chip>
+        </div>
+      )}
+      <div className="flex items-center gap-0.5">
         {!value.story && (
-          <button
-            type="button"
-            aria-expanded={open}
-            className="flex items-center gap-2 text-ns-accent font-semibold"
+          <ToolButton
+            label="Attach a story"
+            pressed={open}
             onClick={() => setOpen(!open)}
           >
-            <BookOpen size={16} />
-            {open ? "Close picker" : "Attach a story"}
-          </button>
+            <BookOpen size={17} aria-hidden="true" />
+          </ToolButton>
         )}
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={!!value.spoiler}
-            onChange={(e) => onChange({ ...value, spoiler: e.target.checked })}
-          />
-          Contains spoilers
-        </label>
+        <ToolButton
+          label="Hide as a spoiler"
+          pressed={!!value.spoiler}
+          onClick={() => onChange({ ...value, spoiler: !value.spoiler })}
+        >
+          <EyeOff size={17} aria-hidden="true" />
+        </ToolButton>
       </div>
-      {open && !disabled && (
-        <StoryPicker
-          ownerId={ownerId}
-          select={(story) => {
-            onChange({ ...value, story });
-            setOpen(false);
-          }}
-        />
-      )}
     </fieldset>
   );
 }

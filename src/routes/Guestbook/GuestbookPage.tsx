@@ -118,7 +118,6 @@ const GuestbookPage: React.FC = () => {
   }
 
   const username = profile.username;
-  const initial = (username || "?").charAt(0).toUpperCase();
 
   return (
     <div className="min-h-screen bg-ns-bg">
@@ -133,16 +132,13 @@ const GuestbookPage: React.FC = () => {
           </div>
         )}
         <header className="mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 flex-shrink-0 rounded-full bg-ns-teal text-white flex items-center justify-center font-ui font-bold text-lg">
-              {initial}
-            </div>
-            <h1 className="font-heading text-3xl sm:text-[38px] text-ns-ink leading-none tracking-[-0.015em]">
-              @{username}'s guestbook
-            </h1>
-          </div>
-          <div className="mt-4">
-            <GuestbookTabs active="wall" trailingCount={entryCount} />
+          <h1 className="sr-only">@{username}&rsquo;s guestbook</h1>
+          <div>
+            <GuestbookTabs
+              active="wall"
+              trailingCount={entryCount}
+              visiting={username}
+            />
           </div>
         </header>
 

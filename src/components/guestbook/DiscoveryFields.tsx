@@ -1,16 +1,18 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { BookOpen, EyeOff, PenLine, Users, X } from "lucide-react";
 import {
   publicStoryRepo,
   type ReviewStory,
 } from "@novelsync/story-data-client";
 import { useBookClubs } from "@/hooks/queries/useBookClubQueries";
-import { NoteOptions, StoryPicker, type NoteExtras } from "./NoteOptions";
-import { DiscoveryCards } from "./DiscoveryCards";
-import { labels, stamps, type Extras } from "./discovery";
+import { BookLabel, StoryPicker, type NoteExtras } from "./NoteOptions";
+import { stamps, type Extras } from "./discovery";
+import { Chip, ToolButton, focusRing } from "./ComposerTools";
 
-const field =
-  "mt-1 block p-2 w-full bg-ns-surface rounded-ns border border-ns-border text-ns-ink text-sm";
+const field = `block w-full rounded-ns border-0 bg-ns-surface px-3 py-2 font-ui text-sm text-ns-ink placeholder:text-ns-ink-muted ${focusRing}`;
+const caption = "block mb-1 font-ui text-xs font-medium text-ns-ink-muted";
+
 function Club({
   choose,
   value,
@@ -20,12 +22,16 @@ function Club({
 }) {
   const clubs = useBookClubs();
   return clubs.isError ? (
-    <button type="button" onClick={() => clubs.refetch()}>
-      Retry loading clubs
+    <button
+      type="button"
+      className="text-ns-accent"
+      onClick={() => clubs.refetch()}
+    >
+      Couldn’t load your clubs. Try again
     </button>
   ) : (
-    <label>
-      Book club
+    <label className="block">
+      <span className={caption}>Book club</span>
       <select
         className={field}
         value={value?.id ?? ""}
@@ -44,6 +50,7 @@ function Club({
     </label>
   );
 }
+
 function Chapter({
   story,
   chapter,
@@ -59,15 +66,19 @@ function Chapter({
   });
   if (data.isError)
     return (
-      <button type="button" onClick={() => data.refetch()}>
-        Retry loading chapters
+      <button
+        type="button"
+        className="text-ns-accent"
+        onClick={() => data.refetch()}
+      >
+        Couldn’t load chapters. Try again
       </button>
     );
   if (!data.data?.chapters.length) return null;
   return (
-    <div className="mb-3">
-      <label>
-        Link a released chapter
+    <div className="grid gap-2">
+      <label className="block">
+        <span className={caption}>Chapter</span>
         <select
           className={field}
           value={chapter?.id ?? ""}
@@ -85,10 +96,10 @@ function Chapter({
         </select>
       </label>
       {chapter && (
-        <label className="block mt-2">
-          Exact quote (optional)
+        <label className="block">
+          <span className={caption}>Quote, optional</span>
           <textarea
-            className={field}
+            className={field + " resize-none font-body text-base italic"}
             rows={2}
             maxLength={240}
             placeholder="Paste up to 240 characters from this chapter"
@@ -101,140 +112,235 @@ function Chapter({
   );
 }
 
+function AttachedBook({
+  story,
+  onRemove,
+  children,
+}: {
+  story: ReviewStory;
+  onRemove: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="rounded-ns-lg border border-ns-border p-2">
+      <div className="flex items-center gap-3">
+        <BookLabel story={story} />
+        <button
+          type="button"
+          aria-label={`Remove ${story.title}`}
+          onClick={onRemove}
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-ns-ink-muted hover:bg-ns-surface hover:text-ns-ink ${focusRing}`}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {children && <div className="mt-2 px-1 pb-1">{children}</div>}
+    </div>
+  );
+}
+
+const missing: Partial<Record<NonNullable<NoteExtras["kind"]>, string>> = {
+  recommendation: "Attach the story you’re recommending.",
+  list: "Add 2 to 5 published stories. The list is public.",
+  club: "Choose the club you’re inviting readers to.",
+};
+
+/**
+ * The composer's options as one row of icon toggles. Whatever is attached shows
+ * above the row in the shape it will be posted, so there is no separate preview.
+ */
 export function DiscoveryFields({
   value,
   change,
   owner,
-  content,
   wall = false,
+  leading,
+  trailing,
 }: {
   value: NoteExtras;
   change: (next: NoteExtras) => void;
   owner: string;
-  content: string;
+  content?: string;
   wall?: boolean;
+  leading?: ReactNode;
+  trailing?: ReactNode;
 }) {
-  const [picker, setPicker] = useState(false);
+  const [panel, setPanel] = useState<"story" | "sign" | null>(null);
+  const toggle = (next: "story" | "sign") =>
+    setPanel(panel === next ? null : next);
   const d = value.discovery ?? {};
   const update = (patch: Partial<Extras>) =>
     change({ ...value, discovery: { ...d, ...patch } });
   const books = d.books ?? [];
+  const isList = value.kind === "list";
+  const isClub = value.kind === "club";
+  const plain = !isList && !isClub;
+  const hint = value.kind ? missing[value.kind] : undefined;
+  const needsHint =
+    (value.kind === "recommendation" && !value.story) ||
+    (isList && books.length < 2) ||
+    (isClub && !d.club);
+  const signed = !!(d.signature || d.stamp);
+
   return (
-    <div className="text-sm font-ui text-ns-ink-secondary space-y-2 min-w-0">
-      {value.kind === "list" ? (
-        <>
-          <p>
-            Choose 2–5 published stories. This list is public and separate from
-            your private saves.
-          </p>
-          {books.map((book) => (
-            <div key={book.id} className="flex justify-between gap-2">
-              <span className="truncate">{book.title}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  update({ books: books.filter((b) => b.id !== book.id) })
-                }
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-          {books.length < 5 && (
-            <button
-              type="button"
-              className="underline"
-              onClick={() => setPicker(!picker)}
-            >
-              {picker ? "Close picker" : "Add a story"}
-            </button>
-          )}
-          {picker && (
-            <StoryPicker
-              ownerId={owner}
-              select={(book) => {
-                if (!books.some((b) => b.id === book.id))
-                  update({ books: [...books, book] });
-                setPicker(false);
-              }}
+    <div className="min-w-0 font-ui text-sm text-ns-ink-secondary">
+      <div className="grid gap-2 empty:hidden">
+        {needsHint && hint && (
+          <p className="text-[13px] text-ns-ink-muted">{hint}</p>
+        )}
+        {isClub && <Club value={d.club} choose={(club) => update({ club })} />}
+        {isList &&
+          books.map((book) => (
+            <AttachedBook
+              key={book.id}
+              story={book}
+              onRemove={() =>
+                update({ books: books.filter((b) => b.id !== book.id) })
+              }
             />
-          )}
-        </>
-      ) : value.kind === "club" ? (
-        <Club value={d.club} choose={(club) => update({ club })} />
-      ) : (
-        <>
-          <NoteOptions
-            ownerId={owner}
-            value={value}
-            onChange={change}
-            disabled={false}
-          />
-          {value.story && (
+          ))}
+        {plain && value.story && (
+          <AttachedBook
+            story={value.story}
+            onRemove={() =>
+              change({
+                ...value,
+                story: undefined,
+                discovery: { ...d, chapter: undefined },
+              })
+            }
+          >
             <Chapter
               story={value.story}
               chapter={d.chapter}
               update={(chapter) => update({ chapter })}
             />
-          )}
-        </>
-      )}
-      {wall && (
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={!!d.community}
-            onChange={(e) => update({ community: e.target.checked })}
+          </AttachedBook>
+        )}
+        {panel === "story" && (
+          <StoryPicker
+            ownerId={owner}
+            select={(book) => {
+              if (isList) {
+                if (!books.some((b) => b.id === book.id))
+                  update({ books: [...books, book] });
+              } else change({ ...value, story: book });
+              setPanel(null);
+            }}
           />
-          Also share this post in Community
-        </label>
-      )}
-      <details>
-        <summary className="cursor-pointer">Signature and stamp</summary>
-        <label>
-          Signature
-          <input
-            className={field}
-            maxLength={80}
-            value={d.signature ?? ""}
-            onChange={(e) => update({ signature: e.target.value })}
-          />
-        </label>
-        <label>
-          Stamp
-          <select
-            className={field}
-            value={d.stamp ?? ""}
-            onChange={(e) =>
-              update({
-                stamp: (e.target.value || undefined) as Extras["stamp"],
-              })
-            }
-          >
-            <option value="">No stamp</option>
-            {Object.entries(stamps).map(([key, icon]) => (
-              <option key={key} value={key}>
-                {icon} {key}
-              </option>
-            ))}
-          </select>
-        </label>
-      </details>
-      <details>
-        <summary className="cursor-pointer">Preview post</summary>
-        <div className="mt-2 p-3 border-l-2 border-ns-accent text-ns-ink">
-          <p>
-            {labels[value.kind ?? "note"]} · Public
-            {value.spoiler ? " · Spoiler (hidden until revealed)" : ""}
-          </p>
-          <p className="whitespace-pre-wrap break-words font-body text-lg">
-            {content.trim()}
-          </p>
-          <div inert>
-            <DiscoveryCards preview entry={value} />
+        )}
+        {panel === "sign" && (
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <label className="block">
+              <span className={caption}>Sign as</span>
+              <input
+                autoFocus
+                className={field + " font-body text-base italic"}
+                maxLength={80}
+                placeholder="A name, a line, a flourish"
+                value={d.signature ?? ""}
+                onChange={(e) => update({ signature: e.target.value })}
+              />
+            </label>
+            <div role="group" aria-label="Stamp" className="flex gap-1">
+              {Object.entries(stamps).map(([key, icon]) => (
+                <ToolButton
+                  key={key}
+                  label={`${key[0].toUpperCase()}${key.slice(1)} stamp`}
+                  pressed={d.stamp === key}
+                  onClick={() =>
+                    update({
+                      stamp: (d.stamp === key
+                        ? undefined
+                        : key) as Extras["stamp"],
+                    })
+                  }
+                >
+                  <span className="text-lg leading-none">{icon}</span>
+                </ToolButton>
+              ))}
+            </div>
           </div>
+        )}
+        {panel !== "sign" && signed && (
+          <button
+            type="button"
+            onClick={() => setPanel("sign")}
+            className={`justify-self-start rounded-ns text-left font-body text-base italic text-ns-ink-secondary hover:text-ns-ink ${focusRing}`}
+          >
+            {d.stamp && (
+              <span aria-label={d.stamp} className="mr-2 text-ns-accent">
+                {stamps[d.stamp]}
+              </span>
+            )}
+            {d.signature}
+          </button>
+        )}
+      </div>
+
+      {(value.spoiler || d.community) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {value.spoiler && (
+            <Chip
+              removeLabel="Remove spoiler warning"
+              onRemove={() => change({ ...value, spoiler: false })}
+            >
+              Hidden as a spoiler
+            </Chip>
+          )}
+          {d.community && (
+            <Chip
+              removeLabel="Stop sharing in Community"
+              onRemove={() => update({ community: false })}
+            >
+              Also in Community
+            </Chip>
+          )}
         </div>
-      </details>
+      )}
+
+      <div className="mt-2 flex items-center gap-0.5">
+        {leading}
+        {((plain && !value.story) || (isList && books.length < 5)) && (
+          <ToolButton
+            label={isList ? "Add a story to the list" : "Attach a story"}
+            pressed={panel === "story"}
+            onClick={() => toggle("story")}
+          >
+            <BookOpen size={17} aria-hidden="true" />
+          </ToolButton>
+        )}
+        {plain && (
+          <ToolButton
+            label="Hide as a spoiler"
+            pressed={!!value.spoiler}
+            onClick={() => change({ ...value, spoiler: !value.spoiler })}
+          >
+            <EyeOff size={17} aria-hidden="true" />
+          </ToolButton>
+        )}
+        {wall && (
+          <ToolButton
+            label="Also share in Community"
+            pressed={!!d.community}
+            onClick={() => update({ community: !d.community })}
+          >
+            <Users size={17} aria-hidden="true" />
+          </ToolButton>
+        )}
+        <ToolButton
+          label="Sign with a name or stamp"
+          pressed={panel === "sign" || signed}
+          onClick={() => toggle("sign")}
+        >
+          <PenLine size={17} aria-hidden="true" />
+        </ToolButton>
+        {trailing && (
+          <div className="ml-auto flex min-w-0 items-center gap-3 pl-2">
+            {trailing}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -39,19 +39,17 @@ const NewMembers: React.FC<NewMembersProps> = ({ viewerId, following }) => {
   if (members.length === 0) return null;
 
   return (
-    <div className="border border-ns-border rounded-ns-lg bg-ns-surface p-4">
-      <div className="flex items-baseline justify-between mb-2.5">
-        <div className="font-ui text-[11px] font-bold tracking-[0.14em] uppercase text-ns-ink-muted">
-          New members
-        </div>
+    <section>
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="font-heading text-xl text-ns-ink">New members</h2>
         <Link
           to="/guestbook/people"
-          className="font-ui text-[11px] font-semibold text-ns-accent no-underline hover:underline"
+          className="font-ui text-xs font-medium text-ns-ink-muted no-underline hover:text-ns-accent"
         >
           See all
         </Link>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3.5">
         {members.map((member) => (
           <div key={member.uid} className="flex items-center gap-2.5">
             <Link
@@ -88,7 +86,7 @@ const NewMembers: React.FC<NewMembersProps> = ({ viewerId, following }) => {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 };
 

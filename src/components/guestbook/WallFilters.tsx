@@ -1,11 +1,23 @@
 import { labels } from "./discovery";
 import React from "react";
+import { ChevronDown } from "lucide-react";
 import { WallFilter } from "@/hooks/queries/useGuestbookQueries";
 import { FeedRefreshButton } from "./FeedStatus";
+import { focusRing } from "./ComposerTools";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+type Kind = keyof typeof labels;
 
 interface WallFiltersProps {
-  kind?: keyof typeof labels;
-  onKind: (kind?: keyof typeof labels) => void;
+  kind?: Kind;
+  onKind: (kind?: Kind) => void;
   filter: WallFilter;
   onChange: (filter: WallFilter) => void;
   onRefresh: () => void;
@@ -15,9 +27,11 @@ interface WallFiltersProps {
 const FILTERS: { value: WallFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "following", label: "Following" },
-  { value: "mine", label: "My Guestbook" },
+  { value: "mine", label: "Mine" },
   { value: "community", label: "Community" },
 ];
+
+const ALL_TYPES = "";
 
 /**
  * A filter change swaps the query key (see useWallFeed) rather than
@@ -31,52 +45,58 @@ const WallFilters: React.FC<WallFiltersProps> = ({
   onChange,
   onRefresh,
   isRefreshing,
-}) => {
-  return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {FILTERS.map((f) => {
-        const active = f.value === filter;
-        return (
-          <button
-            key={f.value}
-            type="button"
-            onClick={() => onChange(f.value)}
-            aria-pressed={active}
-            className={`font-ui text-[13px] font-semibold px-[14px] py-[7px] rounded-full border transition-colors ${
-              active
-                ? "bg-ns-accent border-ns-accent text-white"
-                : "bg-ns-bg border-ns-border text-ns-ink-secondary hover:border-ns-border-strong"
-            }`}
-          >
-            {f.label}
-          </button>
-        );
-      })}
-      {/* Wrapped onto its own line the caption would otherwise sit flush right
-          under the pills, reading as a stray fragment rather than a note. */}
-      <span className="w-full sm:w-auto sm:ml-auto flex items-center gap-3 font-ui text-[12.5px] text-ns-ink-muted">
-        <select
-          className="bg-ns-surface text-ns-ink p-2 rounded-ns"
-          aria-label="Filter by post type"
-          value={kind ?? ""}
-          onChange={(e) =>
-            onKind(
-              (e.target.value || undefined) as keyof typeof labels | undefined,
-            )
-          }
+}) => (
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div role="group" aria-label="Show posts from" className="-ml-3 flex">
+      {FILTERS.map((f) => (
+        <button
+          key={f.value}
+          type="button"
+          onClick={() => onChange(f.value)}
+          aria-pressed={f.value === filter}
+          className={`rounded-full px-3 py-1.5 font-ui text-[13.5px] font-medium text-ns-ink-muted transition-colors hover:text-ns-ink aria-pressed:bg-ns-surface aria-pressed:font-semibold aria-pressed:text-ns-ink ${focusRing}`}
         >
-          <option value="">All types</option>
-          {Object.entries(labels).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-        Newest first
-        <FeedRefreshButton onRefresh={onRefresh} isRefreshing={isRefreshing} />
-      </span>
+          {f.label}
+        </button>
+      ))}
     </div>
-  );
-};
+    <div className="ml-auto flex items-center gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Post type: ${kind ? labels[kind] : "All types"}`}
+          className={`inline-flex h-8 items-center gap-1 rounded-full pl-3 pr-2 font-ui text-[13px] font-medium transition-colors hover:bg-ns-surface hover:text-ns-ink data-[state=open]:bg-ns-surface ${
+            kind ? "text-ns-accent" : "text-ns-ink-muted"
+          } ${focusRing}`}
+        >
+          {kind ? labels[kind] : "All types"}
+          <ChevronDown size={14} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuRadioGroup
+            value={kind ?? ALL_TYPES}
+            onValueChange={(next) =>
+              onKind(next === ALL_TYPES ? undefined : (next as Kind))
+            }
+          >
+            <DropdownMenuRadioItem value={ALL_TYPES}>
+              All types
+            </DropdownMenuRadioItem>
+            <DropdownMenuSeparator />
+            {Object.entries(labels).map(([key, label]) => (
+              <DropdownMenuRadioItem key={key} value={key}>
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <FeedRefreshButton
+        onRefresh={onRefresh}
+        isRefreshing={isRefreshing}
+        compact
+      />
+    </div>
+  </div>
+);
 
 export default WallFilters;

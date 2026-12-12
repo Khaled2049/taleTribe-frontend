@@ -272,7 +272,7 @@ const Guestbook: React.FC<GuestbookProps> = ({
           </div>
         ) : (
           <div>
-            <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col">
               {entries.map((entry) => (
                 <WallPostCard
                   key={entry.id}
