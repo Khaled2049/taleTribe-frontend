@@ -82,6 +82,8 @@ export interface ReaderEnvironment {
   AuthorSupport?: ComponentType<AuthorSupportProps>;
   /** Keep this hook implementation fixed for the lifetime of the provider. */
   readAloud?: ReadAloudHook;
+  /** Sends a signed-out reader to sign in; without it the reader only says so. */
+  requestSignIn?: () => void;
 }
 
 const ReaderContext = createContext<ReaderEnvironment | null>(null);

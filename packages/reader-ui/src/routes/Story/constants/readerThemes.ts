@@ -41,6 +41,7 @@ export const DEFAULT_READER_SETTINGS = {
   // Empty means "whatever the browser reports as its default voice".
   ttsVoice: "",
   ttsSpeed: 1.0,
+  showParagraphComments: true,
 };
 
 export const HIGHLIGHT_COLORS = {

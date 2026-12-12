@@ -12,7 +12,7 @@ export interface StorySocialMe {
   rating?: number;
 }
 
-interface ApiComment {
+export interface ApiComment {
   id: string;
   storyId: string;
   message: string;
@@ -23,6 +23,35 @@ interface ApiComment {
   likedByMe: boolean;
   createdAt: string;
   updatedAt: string;
+  chapterId?: string;
+  anchor?: string;
+  paragraphIndex?: number;
+  excerpt?: string;
+  removed?: "author" | "owner" | "admin";
+}
+
+export function toComment(comment: ApiComment): Comment {
+  return {
+    id: comment.id,
+    storyId: comment.storyId,
+    message: comment.message,
+    userId: comment.userId,
+    parentId: comment.parentId || null,
+    authorUsername: comment.authorUsername ?? "",
+    likeCount: comment.likeCount ?? 0,
+    likedByMe: comment.likedByMe ?? false,
+    createdAt: new Date(comment.createdAt),
+    updatedAt: new Date(comment.updatedAt),
+    ...(comment.removed ? { removed: comment.removed } : {}),
+    ...(comment.chapterId
+      ? {
+          chapterId: comment.chapterId,
+          anchor: comment.anchor,
+          paragraphIndex: comment.paragraphIndex ?? null,
+          excerpt: comment.excerpt,
+        }
+      : {}),
+  };
 }
 
 class StorySocialRepo {
@@ -45,18 +74,12 @@ class StorySocialRepo {
   }
 
   private comment(comment: ApiComment): Comment {
-    return {
-      id: comment.id,
-      storyId: comment.storyId,
-      message: comment.message,
-      userId: comment.userId,
-      parentId: comment.parentId || null,
-      authorUsername: comment.authorUsername ?? "",
-      likeCount: comment.likeCount ?? 0,
-      likedByMe: comment.likedByMe ?? false,
-      createdAt: new Date(comment.createdAt),
-      updatedAt: new Date(comment.updatedAt),
-    };
+    return toComment(comment);
+  }
+
+  /** Admin only; the server records the removed text in its audit log. */
+  adminRemoveComment(commentId: string) {
+    return this.request<void>("DELETE", `/v1/admin/comments/${commentId}`);
   }
 
   getMe(storyId: string) {

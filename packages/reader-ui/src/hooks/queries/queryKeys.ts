@@ -40,6 +40,12 @@ export const queryKeys = {
   },
   comments: {
     byStory: (storyId: string) => ["comments", storyId] as const,
+    paragraphSummary: (storyId: string, chapterId: string) =>
+      ["comments", storyId, "chapter", chapterId, "summary"] as const,
+    paragraphThreads: (storyId: string, chapterId: string) =>
+      ["comments", storyId, "chapter", chapterId, "thread"] as const,
+    paragraphThread: (storyId: string, chapterId: string, key: string) =>
+      ["comments", storyId, "chapter", chapterId, "thread", key] as const,
   },
   bookClubs: {
     // A leaf of its own: under the bare prefix, invalidating the list would

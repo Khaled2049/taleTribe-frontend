@@ -165,6 +165,20 @@ export const ReaderSettingsPanel: React.FC<ReaderSettingsPanelProps> = ({
         </div>
       </div>
 
+      <div className="mb-6">
+        <label className="flex items-center justify-between gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
+          Show paragraph comments
+          <input
+            type="checkbox"
+            checked={settings.showParagraphComments !== false}
+            onChange={(e) =>
+              onUpdateSettings({ showParagraphComments: e.target.checked })
+            }
+            className="h-4 w-4 accent-blue-500"
+          />
+        </label>
+      </div>
+
       {/* Text Align */}
       <div>
         <label className="block text-sm font-medium mb-2 text-gray-900 dark:text-gray-100">

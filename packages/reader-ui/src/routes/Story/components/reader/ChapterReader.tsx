@@ -12,7 +12,11 @@ import React, {
 import { ChevronLeft, ChevronRight, AlertCircle, RotateCw } from "lucide-react";
 import { Chapter, Highlight, RenderMark } from "../../../../types/IReader.js";
 import { READER_THEMES } from "../../constants/readerThemes.js";
-import { useReaderEnvironment } from "../../../../runtime.js";
+import {
+  useReaderEnvironment,
+  useReaderIdentity,
+  useReaderViewer,
+} from "../../../../runtime.js";
 import { useReaderReadAloud as useReadAloud } from "../../../../runtime.js";
 import { useReaderSettings } from "../../hooks/useReaderSettings.js";
 import { useWordLookup } from "../../hooks/useWordLookup.js";
@@ -30,6 +34,17 @@ import { ReaderSearchPanel } from "./ReaderSearchPanel.js";
 import { WordDefinitionPopup } from "./WordDefinitionPopup.js";
 import { HighlightMenu } from "./HighlightMenu.js";
 import { HighlightActionMenu } from "./HighlightActionMenu.js";
+import { ParagraphCommentPanel } from "./ParagraphCommentPanel.js";
+import type { ParagraphCommentsView } from "./ChapterContentRenderer.js";
+import {
+  commentLink,
+  paragraphBubbles,
+  parseCommentLink,
+} from "../../../../lib/paragraphComments.js";
+import {
+  useParagraphCommentSummary,
+  type ParagraphThreadTarget,
+} from "../../../../hooks/queries/useParagraphCommentQueries.js";
 
 interface ChapterReaderProps {
   ending?: React.ReactNode;
@@ -44,7 +59,15 @@ interface ChapterReaderProps {
   onNextChapter: () => void;
   paragraphStyle?: ParagraphStyle;
   /** Decides how the last chapter ends: an ongoing story is not over. */
-  story?: Pick<Story, "completionStatus" | "nextChapterOn" | "readerNote">;
+  story?: Pick<
+    Story,
+    | "id"
+    | "userId"
+    | "completionStatus"
+    | "nextChapterOn"
+    | "readerNote"
+    | "paragraphCommentsOpen"
+  >;
   /** Scroll fraction to restore on entry (only for the resumed chapter). */
   resumeScrollPercent?: number | null;
   /** Persist the current scroll fraction (throttled). */
@@ -125,6 +148,125 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
     x: number;
     y: number;
   } | null>(null);
+
+  // Paragraph comments
+  const { user: currentUser } = useReaderViewer();
+  const identity = useReaderIdentity();
+  const storyId = story?.id;
+  const commentsOpen = story?.paragraphCommentsOpen !== false;
+  const commentsEnabled =
+    settings.showParagraphComments !== false && !!storyId && !chapterLoading;
+  const summary = useParagraphCommentSummary(
+    storyId,
+    currentChapter.id,
+    commentsEnabled,
+  );
+  const bubbles = useMemo(
+    () =>
+      commentsEnabled ? paragraphBubbles(model.blocks, summary.data) : null,
+    [commentsEnabled, model.blocks, summary.data],
+  );
+  const [openThread, setOpenThread] = useState<{
+    target: ParagraphThreadTarget;
+    focusCommentId?: string;
+  } | null>(null);
+  const threadTrigger = useRef<HTMLElement | null>(null);
+  const linkHandledFor = useRef<string | null>(null);
+
+  const setHash = useCallback((hash: string) => {
+    const { pathname, search } = window.location;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${pathname}${search}${hash}`,
+    );
+  }, []);
+
+  const openParagraph = useCallback(
+    (index: number, trigger?: HTMLElement | null, focusCommentId?: string) => {
+      const bubble = bubbles?.get(index);
+      if (!bubble) return;
+      threadTrigger.current = trigger ?? null;
+      setOpenThread({
+        target: { kind: "paragraph", index, anchor: bubble.anchor },
+        focusCommentId,
+      });
+      setHash(commentLink({ paragraph: index, commentId: focusCommentId }));
+    },
+    [bubbles, setHash],
+  );
+
+  const closeThread = useCallback(() => {
+    setOpenThread(null);
+    setHash("");
+    threadTrigger.current?.focus();
+  }, [setHash]);
+
+  const copyCommentLink = useCallback(
+    (commentId: string) => {
+      const target = openThread?.target;
+      if (!target || target === "detached") return;
+      const { origin, pathname, search } = window.location;
+      void navigator.clipboard?.writeText(
+        `${origin}${pathname}${search}${commentLink({ paragraph: target.index, commentId })}`,
+      );
+    },
+    [openThread],
+  );
+
+  useEffect(() => {
+    setOpenThread(null);
+  }, [currentChapter.id]);
+
+  // A #p-14 or #p-14/c-<id> link opens once the chapter's bubbles are known.
+  useEffect(() => {
+    if (!bubbles || linkHandledFor.current === currentChapter.id) return;
+    linkHandledFor.current = currentChapter.id;
+    const link = parseCommentLink(window.location.hash);
+    if (!link || !bubbles.has(link.paragraph)) return;
+    document
+      .getElementById(`p-${link.paragraph}`)
+      ?.scrollIntoView({ block: "center" });
+    if (link.commentId) openParagraph(link.paragraph, null, link.commentId);
+  }, [bubbles, currentChapter.id, openParagraph]);
+
+  const paragraphComments = useMemo<ParagraphCommentsView | undefined>(
+    () =>
+      bubbles
+        ? {
+            // Closed: only paragraphs that already have comments keep a bubble.
+            bubbles: commentsOpen
+              ? bubbles
+              : new Map([...bubbles].filter(([, b]) => b.count > 0)),
+            activeIndex:
+              openThread && openThread.target !== "detached"
+                ? openThread.target.index
+                : null,
+            surface: READER_THEMES[settings.theme].bg,
+            onOpen: openParagraph,
+          }
+        : undefined,
+    [bubbles, commentsOpen, openThread, settings.theme, openParagraph],
+  );
+
+  const selectionParagraph = useMemo(() => {
+    if (!selection || !bubbles || !commentsOpen) return undefined;
+    return model.blocks.find(
+      (b) =>
+        b.paragraphIndex !== undefined &&
+        b.start <= selection.start &&
+        selection.start < b.end,
+    )?.paragraphIndex;
+  }, [selection, bubbles, commentsOpen, model.blocks]);
+
+  const openThreadExcerpt =
+    openThread && openThread.target !== "detached"
+      ? model.blocks.find(
+          (b) =>
+            openThread.target !== "detached" &&
+            b.paragraphIndex === openThread.target.index,
+        )?.text
+      : undefined;
 
   // Scroll progress (live value + save/restore)
   const handlePersist = useCallback(
@@ -307,6 +449,15 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             y: selection.rect.top - 10,
           }}
           onSelectColor={handlePickColor}
+          onComment={
+            selectionParagraph === undefined
+              ? undefined
+              : () => {
+                  openParagraph(selectionParagraph);
+                  clearSelection();
+                  window.getSelection()?.removeAllRanges();
+                }
+          }
         />
       )}
 
@@ -324,6 +475,23 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
             setActiveHighlight(null);
           }}
           onClose={() => setActiveHighlight(null)}
+        />
+      )}
+
+      {openThread && storyId && (
+        <ParagraphCommentPanel
+          storyId={storyId}
+          chapterId={currentChapter.id}
+          target={openThread.target}
+          excerpt={openThreadExcerpt}
+          theme={currentTheme}
+          currentUser={currentUser}
+          readOnly={!commentsOpen}
+          isStoryOwner={!!identity.uid && identity.uid === story?.userId}
+          isAdmin={identity.isAdmin}
+          focusCommentId={openThread.focusCommentId}
+          onCopyLink={copyCommentLink}
+          onClose={closeThread}
         />
       )}
 
@@ -424,6 +592,24 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
         paragraphStyle={paragraphStyle}
         onWordClick={lookupWord}
         onHighlightClick={handleHighlightClick}
+        paragraphComments={paragraphComments}
+        footer={
+          bubbles && (summary.data?.detachedCount ?? 0) > 0 ? (
+            <div className="mt-10 text-center">
+              <button
+                type="button"
+                data-cy="detached-comments"
+                onClick={(e) => {
+                  threadTrigger.current = e.currentTarget;
+                  setOpenThread({ target: "detached" });
+                }}
+                className={`font-ui text-sm underline underline-offset-4 opacity-70 hover:opacity-100 ${currentTheme.text}`}
+              >
+                Comments on earlier text ({summary.data?.detachedCount})
+              </button>
+            </div>
+          ) : null
+        }
       />
 
       {/* The End */}

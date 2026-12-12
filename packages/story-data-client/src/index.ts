@@ -70,6 +70,13 @@ export {
   type PublicStoryAuthor,
   type PublicStoryPage,
 } from "./repos/PublicStoryRepo.js";
+export {
+  paragraphCommentRepo,
+  type ParagraphCommentCount,
+  type ParagraphCommentRepo,
+  type ParagraphCommentSummary,
+  type ParagraphCommentTarget,
+} from "./repos/ParagraphCommentRepo.js";
 export { readingHistoryRepo } from "./repos/ReadingHistoryRepo.js";
 export {
   storySocialRepo,

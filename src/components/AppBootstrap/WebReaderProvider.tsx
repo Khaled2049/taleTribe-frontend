@@ -77,6 +77,15 @@ function WebStoryEnding(props: React.ComponentProps<typeof StoryEnding>) {
     </Suspense>
   );
 }
+
+// The hash survives the round trip, so a reader lands back on the paragraph.
+function requestSignIn() {
+  const { pathname, search, hash } = window.location;
+  window.location.assign(
+    `/sign-in?redirect=${encodeURIComponent(`${pathname}${search}${hash}`)}`,
+  );
+}
+
 export function WebReaderProvider({ children }: { children: ReactNode }) {
   const identity = useAuthIdentity();
   const viewer = useAuthContext();
@@ -100,6 +109,7 @@ export function WebReaderProvider({ children }: { children: ReactNode }) {
             ? recommendationService
             : undefined,
         readAloud: READ_ALOUD_ENABLED ? useReadAloud : undefined,
+        requestSignIn,
       }}
     >
       {children}

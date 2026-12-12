@@ -4,7 +4,10 @@ import type { ParagraphStyle } from "@novelsync/story-data-client";
 import React, { useMemo } from "react";
 import { ChapterModel, RenderMark } from "../../../../types/IReader.js";
 import { READER_FONTS } from "../../constants/readerThemes.js";
-import { ChapterContentRenderer } from "./ChapterContentRenderer.js";
+import {
+  ChapterContentRenderer,
+  type ParagraphCommentsView,
+} from "./ChapterContentRenderer.js";
 
 interface ReaderContentProps {
   title: string;
@@ -20,6 +23,9 @@ interface ReaderContentProps {
   paragraphStyle?: ParagraphStyle;
   onWordClick: (word: string, x: number, y: number) => void;
   onHighlightClick: (id: string, x: number, y: number) => void;
+  paragraphComments?: ParagraphCommentsView;
+  /** Shown after the chapter text, e.g. the link to comments on earlier text. */
+  footer?: React.ReactNode;
 }
 
 const ReaderContentBase: React.FC<ReaderContentProps> = ({
@@ -35,6 +41,8 @@ const ReaderContentBase: React.FC<ReaderContentProps> = ({
   paragraphStyle,
   onWordClick,
   onHighlightClick,
+  paragraphComments,
+  footer,
 }) => {
   const contentStyle = useMemo(
     () => ({
@@ -64,8 +72,10 @@ const ReaderContentBase: React.FC<ReaderContentProps> = ({
             activeMarkRef={activeMarkRef}
             onWordClick={onWordClick}
             onHighlightClick={onHighlightClick}
+            paragraphComments={paragraphComments}
           />
         </div>
+        {footer}
       </div>
     </div>
   );

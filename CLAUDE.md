@@ -198,6 +198,15 @@ Two rules govern that package:
 `StoryWorkspaceRepo` and `StoryWorldbuildingRepo` send `If-Match`; a 409 comes
 back as `StoryDataConflictError`.
 
+**Paragraph comments.** The reader numbers commentable paragraphs in
+`packages/reader-ui/src/routes/Story/hooks/useChapterModel.ts` (`isCommentable`),
+and story-data numbers them in `ParagraphsOf`. KEEP IN SYNC:
+`tests/paragraphIndex.test.ts` runs story-data's fixture, copied to
+`tests/fixtures/paragraphs.json`, through the reader. If the two disagree on a
+chapter, its bubbles are hidden rather than misplaced. The bubble's count is CSS
+`content`, not text, because highlight offsets are measured over the chapter's
+text nodes.
+
 **Firebase access** (`packages/platform-auth`): owns `initializeApp` and the
 emulator wiring, and exports `auth` plus
 `getAuthContext()` (async token), `getCurrentUid()` (sync uid) and
