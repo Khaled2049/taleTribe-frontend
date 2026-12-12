@@ -41,10 +41,9 @@ import {
   paragraphBubbles,
   parseCommentLink,
 } from "../../../../lib/paragraphComments.js";
-import {
-  useParagraphCommentSummary,
-  type ParagraphThreadTarget,
-} from "../../../../hooks/queries/useParagraphCommentQueries.js";
+import type { ParagraphThreadTarget } from "../../../../hooks/queries/useParagraphCommentQueries.js";
+import type { ParagraphCommentSummary } from "@novelsync/story-data-client";
+import { ParagraphCommentSummarySource } from "./ParagraphCommentSummarySource.js";
 
 interface ChapterReaderProps {
   ending?: React.ReactNode;
@@ -156,15 +155,22 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const commentsOpen = story?.paragraphCommentsOpen !== false;
   const commentsEnabled =
     settings.showParagraphComments !== false && !!storyId && !chapterLoading;
-  const summary = useParagraphCommentSummary(
-    storyId,
-    currentChapter.id,
-    commentsEnabled,
+  const [summaryState, setSummaryState] = useState<{
+    chapterId: string;
+    summary?: ParagraphCommentSummary;
+  } | null>(null);
+  const onSummary = useCallback(
+    (chapterId: string, summary?: ParagraphCommentSummary) =>
+      setSummaryState({ chapterId, summary }),
+    [],
   );
+  const summary =
+    summaryState?.chapterId === currentChapter.id
+      ? summaryState.summary
+      : undefined;
   const bubbles = useMemo(
-    () =>
-      commentsEnabled ? paragraphBubbles(model.blocks, summary.data) : null,
-    [commentsEnabled, model.blocks, summary.data],
+    () => (commentsEnabled ? paragraphBubbles(model.blocks, summary) : null),
+    [commentsEnabled, model.blocks, summary],
   );
   const [openThread, setOpenThread] = useState<{
     target: ParagraphThreadTarget;
@@ -478,6 +484,14 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
         />
       )}
 
+      {commentsEnabled && storyId && (
+        <ParagraphCommentSummarySource
+          storyId={storyId}
+          chapterId={currentChapter.id}
+          onChange={onSummary}
+        />
+      )}
+
       {openThread && storyId && (
         <ParagraphCommentPanel
           storyId={storyId}
@@ -594,7 +608,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
         onHighlightClick={handleHighlightClick}
         paragraphComments={paragraphComments}
         footer={
-          bubbles && (summary.data?.detachedCount ?? 0) > 0 ? (
+          bubbles && (summary?.detachedCount ?? 0) > 0 ? (
             <div className="mt-10 text-center">
               <button
                 type="button"
@@ -605,7 +619,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 }}
                 className={`font-ui text-sm underline underline-offset-4 opacity-70 hover:opacity-100 ${currentTheme.text}`}
               >
-                Comments on earlier text ({summary.data?.detachedCount})
+                Comments on earlier text ({summary?.detachedCount})
               </button>
             </div>
           ) : null
