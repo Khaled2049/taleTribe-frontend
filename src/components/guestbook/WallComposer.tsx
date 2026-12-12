@@ -1,3 +1,6 @@
+import { DiscoveryFields } from "./DiscoveryFields";
+import { postTypes, ready } from "./discovery";
+import { type NoteExtras } from "./NoteOptions";
 import React, { useState } from "react";
 import { IUser } from "@/types/IUser";
 import {
@@ -8,7 +11,7 @@ import {
 interface WallComposerProps {
   currentUser: IUser;
   policy: GuestbookPolicy;
-  onSubmit: (content: string) => Promise<void>;
+  onSubmit: (content: string, options: NoteExtras) => Promise<void>;
   isLoading?: boolean;
 }
 
@@ -25,14 +28,23 @@ const WallComposer: React.FC<WallComposerProps> = ({
   onSubmit,
   isLoading = false,
 }) => {
+  const [options, setOptions] = useState<NoteExtras>({});
   const [content, setContent] = useState("");
+  const kind = (options.kind ?? "note") as keyof typeof postTypes;
   const initial = (currentUser.username || "?").charAt(0).toUpperCase();
   const audienceLabel = GUESTBOOK_POLICY_LABELS[policy].audience;
 
   const submit = async () => {
-    if (!content.trim() || isLoading || content.length > MAX_CHARACTERS) return;
+    if (
+      !ready(options) ||
+      !content.trim() ||
+      isLoading ||
+      content.length > MAX_CHARACTERS
+    )
+      return;
     try {
-      await onSubmit(content.trim());
+      await onSubmit(content.trim(), options);
+      setOptions({});
       setContent("");
     } catch (error) {
       console.error("Error posting to wall:", error);
@@ -61,27 +73,55 @@ const WallComposer: React.FC<WallComposerProps> = ({
           {initial}
         </div>
         <div className="flex-1 min-w-0">
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Post to your wall — a line, a question, a chapter…"
-            rows={2}
-            maxLength={MAX_CHARACTERS}
-            disabled={isLoading}
-            aria-label="Post to your wall"
-            className="w-full resize-none bg-transparent border-0 outline-none font-body text-[17px] sm:text-[19px] text-ns-ink placeholder:text-ns-ink-muted py-1.5 leading-relaxed disabled:opacity-50"
-          />
+          <fieldset disabled={isLoading} className="min-w-0">
+            <label className="text-sm font-ui text-ns-ink-secondary">
+              Post type
+              <select
+                className="ml-2 bg-ns-surface p-2 text-ns-ink rounded-ns"
+                value={kind}
+                onChange={(e) =>
+                  setOptions({
+                    kind: e.target.value as keyof typeof postTypes,
+                    spoiler: options.spoiler,
+                  })
+                }
+              >
+                {Object.entries(postTypes).map(([key, [label]]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={postTypes[kind][1]}
+              rows={2}
+              maxLength={MAX_CHARACTERS}
+              disabled={isLoading}
+              aria-label="Post to your wall"
+              className="w-full resize-none bg-transparent border-0 outline-none font-body text-[17px] sm:text-[19px] text-ns-ink placeholder:text-ns-ink-muted py-1.5 leading-relaxed disabled:opacity-50"
+            />
 
+            <DiscoveryFields
+              owner={currentUser.uid}
+              content={content}
+              value={options}
+              change={setOptions}
+              wall
+            />
+          </fieldset>
           <div className="flex items-center gap-3 justify-between sm:justify-end border-t border-ns-border pt-3 mt-1">
             {/* min-w-0 + truncate: the longest audience phrase would otherwise
                 push the button off a narrow row rather than give way to it. */}
             <span className="min-w-0 truncate font-ui text-[12px] sm:text-[12.5px] text-ns-ink-muted">
-              Visible to {audienceLabel}
+              Public · Replies: {audienceLabel}
             </span>
             <button
               type="submit"
-              disabled={!content.trim() || isLoading}
+              disabled={!ready(options) || !content.trim() || isLoading}
               className="shrink-0 bg-ns-accent text-white font-ui text-sm font-bold px-5 py-[9px] sm:px-[22px] rounded-full hover:bg-ns-accent-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isLoading ? "Posting…" : "Post"}

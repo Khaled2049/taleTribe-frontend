@@ -1,3 +1,4 @@
+import { ReviewList } from "@/components/reviews/Reviews";
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -245,6 +246,7 @@ const PublicUserProfile: React.FC = () => {
             </ul>
           </section>
         )}
+        {userId && <ReviewList reviewer={userId} />}
       </div>
     </div>
   );

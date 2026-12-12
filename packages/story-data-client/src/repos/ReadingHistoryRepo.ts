@@ -1,3 +1,4 @@
+import type { ReviewStory } from "./ReviewRepo.js";
 import { request } from "../request.js";
 import type { IReadingProgress } from "../types/IReadingProgress.js";
 
@@ -26,6 +27,26 @@ class ReadingHistoryRepo {
     });
   }
 
+  savedStories() {
+    return this.request<ReviewStory[]>("GET", "/v1/me/saved-stories");
+  }
+  saveForLater(id: string, save: boolean) {
+    return this.request<void>(
+      save ? "PUT" : "DELETE",
+      `/v1/me/saved-stories/${id}`,
+    );
+  }
+  followedStories() {
+    return this.request<
+      { id: string; title: string; author: string; chapters: number }[]
+    >("GET", "/v1/me/story-follows");
+  }
+  setStoryFollow(id: string, follow: boolean) {
+    return this.request<void>(
+      follow ? "PUT" : "DELETE",
+      `/v1/me/story-follows/${id}`,
+    );
+  }
   async saveProgress(
     storyId: string,
     chapterId: string,

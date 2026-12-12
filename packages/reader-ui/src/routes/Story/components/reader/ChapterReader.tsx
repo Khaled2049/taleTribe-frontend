@@ -32,6 +32,7 @@ import { HighlightMenu } from "./HighlightMenu.js";
 import { HighlightActionMenu } from "./HighlightActionMenu.js";
 
 interface ChapterReaderProps {
+  ending?: React.ReactNode;
   currentChapter: Chapter;
   currentChapterIndex: number;
   totalChapters: number;
@@ -55,6 +56,7 @@ const WORDS_PER_MINUTE = 225;
 const clampX = (x: number) => Math.min(window.innerWidth - 70, Math.max(70, x));
 
 export const ChapterReader: React.FC<ChapterReaderProps> = ({
+  ending,
   currentChapter,
   currentChapterIndex,
   totalChapters,
@@ -426,10 +428,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 
       {/* The End */}
       {isLastChapter && (
-        <div
-          className="flex flex-col items-center gap-3 py-16 pb-32"
-          style={{ opacity: 0.6 }}
-        >
+        <div className="flex flex-col items-center gap-3 py-16 pb-32">
           <div className="flex items-center gap-4 w-48">
             <div className="flex-1 h-px bg-current" style={{ opacity: 0.3 }} />
             <span className="text-xs select-none">✦</span>
@@ -451,6 +450,13 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               {caughtUp.note && (
                 <p className="mt-1 whitespace-pre-line">{caughtUp.note}</p>
               )}
+            </div>
+          )}
+          {!chapterLoading && !chapterError && ending && (
+            <div
+              className={`w-full px-5 text-center font-ui text-sm ${currentTheme.text}`}
+            >
+              {ending}
             </div>
           )}
         </div>

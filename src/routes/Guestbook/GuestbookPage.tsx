@@ -1,6 +1,11 @@
+import { useGuestbookSettings } from "@/hooks/queries/useGuestbookSettings";
+import {
+  GuestbookWelcome,
+  FeaturedStory,
+} from "@/components/guestbook/GuestbookPersonalization";
 import React, { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { UserX, WifiOff } from "lucide-react";
 import { WallPageSkeleton } from "@/components/guestbook/WallSkeleton";
 import { useAuthContext } from "@/contexts/AuthContext";
@@ -29,6 +34,9 @@ const GuestbookPage: React.FC = () => {
   const user =
     identityReady && hydratedUser?.uid === identity.uid ? hydratedUser : null;
   const isSelf = !!identity.uid && identity.uid === userId;
+  const [params] = useSearchParams();
+  const preview = isSelf && params.get("preview") === "1";
+  const settings = useGuestbookSettings(userId);
   const { isLgUp } = useBreakpoint();
   const [entryCount, setEntryCount] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -54,9 +62,7 @@ const GuestbookPage: React.FC = () => {
     return <WallPageSkeleton />;
   }
 
-  // Your own wall now lives at the combined feed — this page is only for
-  // visiting someone else's.
-  if (isSelf) {
+  if (isSelf && !preview) {
     return <Navigate to="/guestbook" replace />;
   }
 
@@ -111,8 +117,6 @@ const GuestbookPage: React.FC = () => {
     );
   }
 
-  // Viewing someone else's wall — isSelf redirected above, so this is
-  // always the visited profile's own username.
   const username = profile.username;
   const initial = (username || "?").charAt(0).toUpperCase();
 
@@ -120,6 +124,14 @@ const GuestbookPage: React.FC = () => {
     <div className="min-h-screen bg-ns-bg">
       <SEOHead title={`@${username}'s guestbook`} noindex />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-8 sm:py-9">
+        {preview && (
+          <div className="mb-4 flex flex-wrap gap-4 text-sm font-ui text-ns-ink-secondary">
+            Visitor preview
+            <Link className="text-ns-accent underline" to="/guestbook/settings">
+              Back to settings
+            </Link>
+          </div>
+        )}
         <header className="mb-6">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0 rounded-full bg-ns-teal text-white flex items-center justify-center font-ui font-bold text-lg">
@@ -157,10 +169,19 @@ const GuestbookPage: React.FC = () => {
           </div>
 
           <div className="min-w-0">
+            {settings.isError && (
+              <button onClick={() => settings.refetch()}>
+                Retry loading welcome
+              </button>
+            )}
+            <GuestbookWelcome settings={settings.data} />
+            {!isLgUp && <FeaturedStory settings={settings.data} />}
             <Guestbook
+              key={userId}
+              preview={preview}
               ownerId={userId}
               viewerId={identity.uid}
-              currentUser={user}
+              currentUser={preview ? null : user}
               guestbookPolicy={normalizePolicy(guestbookPolicy)}
               ownerUsername={username}
               onEntryCountChange={setEntryCount}
@@ -168,6 +189,7 @@ const GuestbookPage: React.FC = () => {
           </div>
 
           <div className="hidden lg:flex lg:sticky lg:top-6 flex-col gap-5">
+            {isLgUp && <FeaturedStory settings={settings.data} />}
             <AboutOwner owner={profile} />
             <GuestbookSigners ownerId={userId} viewerId={identity.uid} />
           </div>
