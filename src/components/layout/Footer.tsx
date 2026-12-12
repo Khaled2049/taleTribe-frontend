@@ -1,72 +1,33 @@
 import { Link } from "react-router-dom";
 import PeekingCat from "./PeekingCat";
 
+const link =
+  "text-ns-ink-secondary underline-offset-2 hover:text-ns-accent hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ns-accent";
+
 const Footer: React.FC = () => {
   return (
     <div className="relative">
       <PeekingCat />
-      <footer className="relative z-10 bg-ns-surface border-t border-ns-border py-4 sm:py-6 transition-colors duration-200">
-        <div className="max-w-4xl mx-auto px-4 flex flex-col items-center gap-1.5 sm:gap-3">
-          {/* Mobile: links + credit all on one line */}
-          <div className="sm:hidden flex items-center gap-3 text-xs font-ui">
-            <Link
-              to="/privacy-policy"
-              className="text-ns-accent hover:text-ns-accent-hover hover:underline"
-            >
-              Privacy Policy
-            </Link>
-            <span className="text-ns-border-strong" aria-hidden="true">
-              ·
-            </span>
-            <Link
-              to="/terms-of-use"
-              className="text-ns-accent hover:text-ns-accent-hover hover:underline"
-            >
-              Terms of Use
-            </Link>
-            <span className="text-ns-border-strong" aria-hidden="true">
-              ·
-            </span>
-            <a
-              href="https://khaled.codexn.com"
-              target="_blank"
-              rel="noreferrer"
-              className="text-ns-ink-muted hover:text-ns-accent-hover hover:underline whitespace-nowrap"
-            >
-              Created by Khaled Hossain
-            </a>
-          </div>
-
-          {/* Desktop: full notice sentence */}
-          <p className="hidden sm:block text-center text-sm text-ns-ink-secondary font-ui">
-            By your continued use of this site, you accept such use. See our{" "}
-            <Link
-              to="/privacy-policy"
-              className="text-ns-accent hover:text-ns-accent-hover hover:underline"
-            >
-              Privacy Policy
-            </Link>{" "}
-            and{" "}
-            <Link
-              to="/terms-of-use"
-              className="text-ns-accent hover:text-ns-accent-hover hover:underline"
-            >
-              Terms of Use
-            </Link>
-            .
-          </p>
-          <p className="hidden sm:block text-center text-sm text-ns-ink-muted font-ui">
-            Created by{" "}
-            <a
-              href="https://khaled.codexn.com"
-              target="_blank"
-              rel="noreferrer"
-              className="text-ns-accent hover:text-ns-accent-hover hover:underline"
-            >
-              Khaled Hossain
-            </a>
-          </p>
-        </div>
+      <footer className="relative z-10 border-t border-ns-border bg-ns-surface transition-colors duration-200">
+        {/* The brand mark sits on the top rule like a seal. Its tint is
+            translucent, so a solid surface underneath hides the rule. */}
+        <span
+          className="absolute left-1/2 top-0 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-ns-border-strong bg-ns-surface bg-[linear-gradient(var(--ns-accent-subtle),var(--ns-accent-subtle))]"
+          aria-hidden="true"
+        >
+          <span className="h-2.5 w-px -rotate-[28deg] bg-ns-accent" />
+        </span>
+        <nav
+          aria-label="Legal"
+          className="flex justify-center gap-6 pb-2.5 pt-3.5 font-ui text-xs"
+        >
+          <Link to="/privacy-policy" className={link}>
+            Privacy Policy
+          </Link>
+          <Link to="/terms-of-use" className={link}>
+            Terms of Use
+          </Link>
+        </nav>
       </footer>
     </div>
   );

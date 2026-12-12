@@ -20,9 +20,9 @@ export const ReaderSkeleton: React.FC<ReaderSkeletonProps> = ({ title }) => {
       aria-label="Loading chapter"
     >
       <div
-        className={`fixed top-0 left-0 w-full z-50 h-[69px] sm:h-[73px] ${theme.bg} border-b ${theme.border} shadow-sm`}
+        className={`fixed top-0 left-0 w-full z-50 h-[45px] ${theme.bg} border-b ${theme.border} shadow-sm`}
       />
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-32">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-[3.25rem] pb-32">
         <div className="py-8">
           {title ? (
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-8 text-center text-current">
