@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { StoryWorkspaceTabs } from "./components/StoryWorkspaceTabs";
+import { tourAnchor } from "@/lib/tour/anchors";
 import { useFocusModeStore } from "@/stores/focusModeStore";
 import { FloatingChatButton } from "@/components/chat/FloatingChatButton";
 import { EditorBridgeProvider } from "@/components/editor/EditorBridge";
@@ -31,6 +32,7 @@ const Story = () => {
   const workspace = (
     <div className="flex h-full bg-ns-bg overflow-hidden">
       <nav
+        {...tourAnchor("workspace-nav")}
         className={`${
           focusMode ? "hidden" : "hidden lg:flex"
         }  flex-shrink-0 w-44 bg-ns-surface border-r border-ns-border flex-col pt-4 pb-4 px-2 gap-0.5`}

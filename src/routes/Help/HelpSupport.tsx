@@ -1,7 +1,12 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SEOHead } from "@/components/seo/SEOHead";
 import { APP_NAME } from "@/config/seo";
 import { SUPPORT_EMAIL } from "@/config/legal";
+import { useAuthIdentity } from "@novelsync/platform-auth";
+import { tourEnabled } from "@/lib/tour/flag";
+import { TIP_IDS, tourUrl } from "@/lib/tour/tours";
+import { useTourStore } from "@/stores/tourStore";
 
 function emailLink(subject: string) {
   return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
@@ -38,6 +43,57 @@ const faqs = [
   ],
 ];
 
+function GettingStarted() {
+  const { uid, loading } = useAuthIdentity();
+  const forget = useTourStore((s) => s.forget);
+  const [tipsReset, setTipsReset] = useState(false);
+  if (loading) return null;
+  const linkClass =
+    "inline-flex rounded-lg border border-black/15 dark:border-white/20 px-4 py-2 font-medium hover:bg-black/5 dark:hover:bg-white/10";
+
+  return (
+    <section aria-labelledby="getting-started-title" className="space-y-3">
+      <h2 id="getting-started-title" className="text-2xl font-semibold">
+        Getting started
+      </h2>
+      {uid ? (
+        <>
+          <p className="leading-relaxed text-black/75 dark:text-white/75">
+            Take a guided tour of the site, or of the editor using your most
+            recent story.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link to={tourUrl("site")} className={linkClass}>
+              Take the site tour
+            </Link>
+            <Link to={tourUrl("editor")} className={linkClass}>
+              Take the editor tour
+            </Link>
+            <button
+              type="button"
+              className={linkClass}
+              disabled={!forget || tipsReset}
+              onClick={() => {
+                TIP_IDS.forEach((id) => forget?.(id));
+                setTipsReset(true);
+              }}
+            >
+              {tipsReset ? "Page tips will show again" : "Show page tips again"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="leading-relaxed text-black/75 dark:text-white/75">
+          <Link to="/sign-in" className="underline">
+            Sign in
+          </Link>{" "}
+          to take a guided tour of the site and the editor.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function HelpSupport() {
   return (
     <main className="min-h-screen bg-neutral-50 dark:bg-black text-black dark:text-white px-4 py-10">
@@ -73,6 +129,7 @@ export default function HelpSupport() {
             <Link to="/privacy-policy">Privacy Policy</Link>
           </nav>
         </header>
+        {tourEnabled && <GettingStarted />}
         <section aria-labelledby="faq-title" className="space-y-3">
           <h2 id="faq-title" className="text-2xl font-semibold">
             Common questions

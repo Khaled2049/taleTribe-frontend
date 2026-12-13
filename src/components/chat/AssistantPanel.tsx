@@ -148,6 +148,7 @@ import {
   MIN_DOCK_WIDTH,
 } from "./assistantDock";
 import { AssistantFab, AssistantRail } from "./AssistantDockParts";
+import { tourAnchor } from "@/lib/tour/anchors";
 import { AssistantTabs, type AssistantTab } from "./AssistantTabs";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { useAssistantProposal } from "./AssistantProposalContext";
@@ -2064,6 +2065,7 @@ function AssistantConversation({
           desktopOpen ? (
             <aside
               data-cy="assistant-panel"
+              {...tourAnchor("assistant")}
               aria-label="Story assistant workspace"
               className="relative h-full min-h-0 shrink-0 border-l border-ns-border bg-ns-bg text-ns-ink shadow-[-16px_0_40px_rgba(52,42,31,0.045)]"
               style={{ width: `${dockWidth}px` }}

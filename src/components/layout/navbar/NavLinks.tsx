@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { prefetchStoriesPage } from "@/routes/Story/prefetchStories";
+import { tourAnchor, type TourAnchorId } from "@/lib/tour/anchors";
 
 interface NavLinksProps {
   className?: string;
@@ -14,10 +15,12 @@ const SECTIONS: readonly {
   to: string;
   label: string;
   prefetch?: () => void;
+  tour?: TourAnchorId;
 }[] = [
   {
     to: "/stories",
     label: "Stories",
+    tour: "nav-stories",
     prefetch: () => void prefetchStoriesPage(),
   },
   { to: "/competitions", label: "Competitions" },
@@ -45,6 +48,7 @@ const NavLinks = ({ className = "", onLinkClick }: NavLinksProps) => {
             onFocus={link.prefetch}
             onTouchStart={link.prefetch}
             aria-current={active ? "page" : undefined}
+            {...(link.tour && tourAnchor(link.tour))}
             className={`
               relative inline-flex items-center gap-1.5 font-ui text-sm font-medium no-underline whitespace-nowrap
               transition-colors duration-200

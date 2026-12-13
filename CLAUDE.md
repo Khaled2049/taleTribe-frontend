@@ -475,6 +475,17 @@ Light theme: warm parchment (`#FDFCF9`) bg, sealing-wax red accent (`#B91C1C`). 
 - `explore/` — Discovery pages, plus the whole competitions UI (ledger, detail,
   host/entry dialogs, phase walkthrough)
 - `seo/` — SEOHead, StructuredData
+- `tour/` — the onboarding tour (`TourHost`, mounted in `NavbarWrapper`; driver.js
+  for the spotlight, loaded lazily). Tours are data in `src/lib/tour/`. Steps
+  find their targets by `data-tour` attributes listed in
+  `src/lib/tour/anchors.ts`, some of them in `packages/reader-ui`: don't remove
+  or rename one without updating the tour.
+  Progress is per member in story-data (`/v1/me/tours`, called from
+  `src/lib/tour/storyDataTours.ts`, not the shared client, because only the web
+  app has tours), cached in localStorage. One-step page tips are tours with
+  `autoStartOn`; Help → Getting started replays tours and resets tips.
+  Read `docs/product-tour.md` before changing a tour; `yarn cy:tour` checks
+  every step still finds its target. Released behind `VITE_ENABLE_PRODUCT_TOUR`.
 
 Every routed component lives under `src/routes/` — including the static legal
 pages (`routes/Legal/`) and the route guard (`routes/PrivateRoute.tsx`).
@@ -525,6 +536,8 @@ VITE_MAX_AI_USAGE                # default 100 — keep aligned with MAX_AI_USAG
 VITE_AGENT_MCP_URL               # agents base URL for /mcp-connect
 VITE_APP_NAME
 VITE_SITE_URL                    # canonical origin; default https://thetaletribe.com
+VITE_TOUR_SAMPLE_STORY_ID        # story the onboarding tour reads; default first in discovery
+VITE_ENABLE_PRODUCT_TOUR         # "true"/"false"; unset = on in dev, off in builds
 
 # Web3
 VITE_CHAIN_ID                    # default 31337 (local Anvil)

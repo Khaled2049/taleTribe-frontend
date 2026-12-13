@@ -1,10 +1,14 @@
 import type { ComponentPropsWithRef } from "react";
 import { MessageCircle, PanelRightOpen } from "lucide-react";
 import { sidebarShortcutLabel } from "@/lib/sidebarShortcut";
+import { tourAnchor } from "@/lib/tour/anchors";
 
 export function AssistantRail({ onOpen }: { onOpen: () => void }) {
   return (
-    <aside className="flex h-full w-12 shrink-0 flex-col items-center border-l border-ns-border bg-ns-surface py-3 text-ns-ink">
+    <aside
+      {...tourAnchor("assistant")}
+      className="flex h-full w-12 shrink-0 flex-col items-center border-l border-ns-border bg-ns-surface py-3 text-ns-ink"
+    >
       <button
         type="button"
         data-cy="open-chat"
@@ -28,6 +32,7 @@ export function AssistantFab(props: ComponentPropsWithRef<"button">) {
     <button
       type="button"
       data-cy="open-chat"
+      {...tourAnchor("assistant")}
       className="fixed bottom-24 right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-ns-accent text-white shadow-ns-lg transition-all duration-200 hover:-translate-y-0.5 hover:bg-ns-accent-hover active:scale-95 motion-reduce:transform-none motion-reduce:transition-none md:right-6"
       aria-label="Open story assistant"
       title="Story assistant"

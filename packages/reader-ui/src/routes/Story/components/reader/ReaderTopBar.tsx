@@ -72,6 +72,7 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
           </button>
           <button
             onClick={onSettingsToggle}
+            data-tour="reader-settings"
             className={`p-1.5 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
             aria-label="Settings"
           >
