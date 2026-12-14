@@ -1,4 +1,11 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -317,7 +324,18 @@ export function TourHost() {
       shownAt.current = pathname;
     })();
     return () => abort.abort();
-  }, [active, step, stepKey, uid, pathname, routes, navigate, makeCtx, goNext, dispatch]);
+  }, [
+    active,
+    step,
+    stepKey,
+    uid,
+    pathname,
+    routes,
+    navigate,
+    makeCtx,
+    goNext,
+    dispatch,
+  ]);
 
   useEffect(() => {
     if (!active) return;
@@ -352,7 +370,10 @@ export function TourHost() {
   // Offer the editor tour once, on a writer's first visit to a story's editor,
   // after the writer agreement gate has let them through to the page.
   const offerWanted =
-    !run && progress !== null && !progress.editor && isStoryEditorPath(pathname);
+    !run &&
+    progress !== null &&
+    !progress.editor &&
+    isStoryEditorPath(pathname);
   useEffect(() => {
     setOfferReady(false);
     if (!offerWanted) return;
@@ -370,7 +391,8 @@ export function TourHost() {
   const tip =
     !run && progress !== null
       ? Object.values(TOURS).find(
-          (t) => t.autoStartOn?.(pathname) && shouldAutoStart(t, progress[t.id]),
+          (t) =>
+            t.autoStartOn?.(pathname) && shouldAutoStart(t, progress[t.id]),
         )
       : undefined;
   useEffect(() => {

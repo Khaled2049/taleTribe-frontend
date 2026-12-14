@@ -11,7 +11,13 @@ export type TourRun = {
 };
 
 export type TourAction =
-  | { type: "start"; tourId: TourId; total: number; index?: number; paused?: boolean }
+  | {
+      type: "start";
+      tourId: TourId;
+      total: number;
+      index?: number;
+      paused?: boolean;
+    }
   | { type: "next" }
   | { type: "back" }
   | { type: "skipStep" }
@@ -59,7 +65,12 @@ export function reduceTour(
         : forward(run);
     case "back":
       return {
-        run: { ...run, index: Math.max(run.index - 1, 0), paused: false, direction: -1 },
+        run: {
+          ...run,
+          index: Math.max(run.index - 1, 0),
+          paused: false,
+          direction: -1,
+        },
       };
     case "pause":
       return { run: run.paused ? run : { ...run, paused: true } };

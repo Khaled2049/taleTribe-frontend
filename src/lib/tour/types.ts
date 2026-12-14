@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
 import type { TourAnchorId } from "./anchors";
 
-export type TourId = "dev" | "site" | "editor" | "tip-book-clubs" | "tip-people";
+export type TourId =
+  "dev" | "site" | "editor" | "tip-book-clubs" | "tip-people";
 
 export type TourContext = {
   uid: string;
@@ -24,8 +25,7 @@ export type TourStep = {
    * has nothing to show (e.g. no published story to read) and is skipped.
    */
   route?:
-    | string
-    | ((ctx: TourContext) => string | null | Promise<string | null>);
+    string | ((ctx: TourContext) => string | null | Promise<string | null>);
   /** Whether the user is still on this step's page; defaults to an exact path match. */
   matches?: (pathname: string) => boolean;
   /** Absent = a centered step with no spotlight. */

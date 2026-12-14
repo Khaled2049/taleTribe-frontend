@@ -5,17 +5,22 @@ import type { Tour, TourContext } from "./types";
 
 // Lazy: tour definitions load with the layout shell, framer-motion should not.
 const SlashDemo = lazy(() =>
-  import("@/components/tour/EditorDemos").then((m) => ({ default: m.SlashDemo })),
+  import("@/components/tour/EditorDemos").then((m) => ({
+    default: m.SlashDemo,
+  })),
 );
 const AssistantDemo = lazy(() =>
-  import("@/components/tour/EditorDemos").then((m) => ({ default: m.AssistantDemo })),
+  import("@/components/tour/EditorDemos").then((m) => ({
+    default: m.AssistantDemo,
+  })),
 );
 
 const EDITOR_PATH = "editorPath";
 const STORY_EDITOR = /^\/create\/[0-9a-f-]{36}\/?$/i;
 const IN_STORY = /^\/create\/([0-9a-f-]{36})(\/|$)/i;
 
-export const isStoryEditorPath = (pathname: string) => STORY_EDITOR.test(pathname);
+export const isStoryEditorPath = (pathname: string) =>
+  STORY_EDITOR.test(pathname);
 
 /**
  * The story the editor tour runs in: the one open now, else the writer's most
@@ -26,7 +31,9 @@ async function editorRoute(ctx: TourContext): Promise<string | null> {
     const open = IN_STORY.exec(window.location.pathname)?.[1];
     let id = open;
     if (!id) {
-      const page = await storyWorkspaceRepo.getUserStoriesPage(1).catch(() => null);
+      const page = await storyWorkspaceRepo
+        .getUserStoriesPage(1)
+        .catch(() => null);
       id = page?.stories[0]?.id;
     }
     ctx.setValue(EDITOR_PATH, id ? `/create/${id}` : "");
@@ -35,7 +42,8 @@ async function editorRoute(ctx: TourContext): Promise<string | null> {
 }
 
 // Focus mode hides every panel the tour points at.
-const leaveFocusMode = async () => useFocusModeStore.getState().setFocusMode(false);
+const leaveFocusMode = async () =>
+  useFocusModeStore.getState().setFocusMode(false);
 
 const step = {
   route: editorRoute,

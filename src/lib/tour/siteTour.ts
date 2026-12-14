@@ -20,7 +20,8 @@ async function sampleReader(ctx: TourContext) {
 // Lazy: tour definitions load with the layout shell, framer-motion should not.
 const WelcomeIntro = lazy(() => import("@/components/tour/WelcomeIntro"));
 
-const onReader = (pathname: string) => /^\/story\/[^/]+\/read(\/|$)/.test(pathname);
+const onReader = (pathname: string) =>
+  /^\/story\/[^/]+\/read(\/|$)/.test(pathname);
 
 export const siteTour: Tour = {
   id: "site",

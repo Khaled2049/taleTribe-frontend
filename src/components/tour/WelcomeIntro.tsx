@@ -3,7 +3,11 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Heart, MessageSquare, Sparkles, Star, Trophy, X } from "lucide-react";
 import type { TourScreenProps } from "@/lib/tour/types";
 
-type Panel = { title: string; body: string; art: (still: boolean) => ReactNode };
+type Panel = {
+  title: string;
+  body: string;
+  art: (still: boolean) => ReactNode;
+};
 
 const line = (width: string, delay: number, still: boolean, accent = false) => (
   <motion.div
@@ -50,13 +54,22 @@ const PANELS: Panel[] = [
     art: (still) => (
       <div className="flex items-end gap-2">
         {["bg-ns-teal", "bg-ns-gold", "bg-ns-border-strong"].map((tone, i) => (
-          <div key={tone} className={`h-28 w-[4.5rem] rounded-ns ${tone}`} style={{ opacity: 0.55 - i * 0.12 }} />
+          <div
+            key={tone}
+            className={`h-28 w-[4.5rem] rounded-ns ${tone}`}
+            style={{ opacity: 0.55 - i * 0.12 }}
+          />
         ))}
         <motion.div
           className="flex h-28 w-[4.5rem] flex-col justify-end rounded-ns bg-ns-accent p-2 shadow-ns-lg"
           initial={still ? false : { y: -70, x: 50, rotate: 12, opacity: 0 }}
           animate={{ y: 0, x: 0, rotate: 0, opacity: 1 }}
-          transition={{ delay: 0.3, type: "spring", stiffness: 140, damping: 16 }}
+          transition={{
+            delay: 0.3,
+            type: "spring",
+            stiffness: 140,
+            damping: 16,
+          }}
         >
           <div className="mb-1 h-1.5 w-10 rounded-full bg-ns-bg opacity-80" />
           <div className="h-1.5 w-7 rounded-full bg-ns-bg opacity-60" />
@@ -144,7 +157,8 @@ export default function WelcomeIntro({ onNext, onSkip }: TourScreenProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Tab") {
         // aria-modal doesn't stop Tab reaching the page underneath.
-        const focusable = dialogRef.current?.querySelectorAll<HTMLElement>("button");
+        const focusable =
+          dialogRef.current?.querySelectorAll<HTMLElement>("button");
         if (!focusable?.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -152,7 +166,10 @@ export default function WelcomeIntro({ onNext, onSkip }: TourScreenProps) {
         if (event.shiftKey && (!inside || document.activeElement === first)) {
           event.preventDefault();
           last.focus();
-        } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        } else if (
+          !event.shiftKey &&
+          (!inside || document.activeElement === last)
+        ) {
           event.preventDefault();
           first.focus();
         }
@@ -206,7 +223,10 @@ export default function WelcomeIntro({ onNext, onSkip }: TourScreenProps) {
         </div>
 
         <div aria-live="polite" className="mt-8 min-h-[8.5rem]">
-          <h2 id="tour-welcome-title" className="mb-3 font-heading text-4xl text-ns-ink">
+          <h2
+            id="tour-welcome-title"
+            className="mb-3 font-heading text-4xl text-ns-ink"
+          >
             {panel.title}
           </h2>
           <p className="font-body text-lg leading-relaxed text-ns-ink-secondary">
@@ -214,7 +234,11 @@ export default function WelcomeIntro({ onNext, onSkip }: TourScreenProps) {
           </p>
         </div>
 
-        <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Welcome pages">
+        <div
+          className="mt-6 flex items-center gap-2"
+          role="tablist"
+          aria-label="Welcome pages"
+        >
           {PANELS.map((p, i) => (
             <button
               key={p.title}
@@ -224,7 +248,9 @@ export default function WelcomeIntro({ onNext, onSkip }: TourScreenProps) {
               aria-label={`${p.title} (${i + 1} of ${PANELS.length})`}
               onClick={() => setIndex(i)}
               className={`h-2 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ns-accent ${
-                i === index ? "w-6 bg-ns-accent" : "w-2 bg-ns-border-strong hover:bg-ns-ink-muted"
+                i === index
+                  ? "w-6 bg-ns-accent"
+                  : "w-2 bg-ns-border-strong hover:bg-ns-ink-muted"
               }`}
             />
           ))}

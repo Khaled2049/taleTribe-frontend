@@ -99,7 +99,9 @@ export function syncedTourProgressRepo(
       let server: TourProgress;
       try {
         const rows = await remote.list();
-        server = progressFrom(Object.fromEntries(rows.map((r) => [r.tourId, r])));
+        server = progressFrom(
+          Object.fromEntries(rows.map((r) => [r.tourId, r])),
+        );
       } catch {
         return cached;
       }
@@ -107,7 +109,8 @@ export function syncedTourProgressRepo(
       // existed, or offline) is sent up; otherwise the server wins.
       for (const [id, record] of Object.entries(cached)) {
         const tourId = id as TourId;
-        if (record && !server[tourId]) enqueue(tourId, () => remote.put(tourId, record));
+        if (record && !server[tourId])
+          enqueue(tourId, () => remote.put(tourId, record));
       }
       const merged = { ...cached, ...server };
       storage.setItem(key, JSON.stringify(merged));

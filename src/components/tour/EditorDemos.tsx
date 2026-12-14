@@ -39,14 +39,19 @@ const MENU = [
 export function SlashDemo() {
   const { cycle, still } = useLoop(5200);
   const picked = useAfter(1500, cycle, still);
-  const at = (delay: number) => (still ? { duration: 0 } : { delay, duration: 0.25 });
+  const at = (delay: number) =>
+    still ? { duration: 0 } : { delay, duration: 0.25 };
   return (
     <div key={cycle} className={`${frame} relative h-[8.5rem]`} aria-hidden>
       <div className="flex items-center gap-0.5 font-body text-sm">
         <motion.span
           initial={still ? false : { opacity: 0 }}
           animate={{ opacity: [1, 1, 0] }}
-          transition={still ? { duration: 0 } : { delay: 0.3, duration: 2.6, times: [0, 0.95, 1] }}
+          transition={
+            still
+              ? { duration: 0 }
+              : { delay: 0.3, duration: 2.6, times: [0, 0.95, 1] }
+          }
         >
           /
         </motion.span>
@@ -60,7 +65,11 @@ export function SlashDemo() {
         className="absolute left-3 top-8 w-40 rounded-ns border border-ns-border bg-ns-elevated py-1 shadow-ns"
         initial={still ? { opacity: 0 } : { opacity: 0, y: -4 }}
         animate={{ opacity: still ? 0 : [0, 1, 1, 0], y: 0 }}
-        transition={still ? { duration: 0 } : { delay: 0.6, duration: 2.5, times: [0, 0.1, 0.9, 1] }}
+        transition={
+          still
+            ? { duration: 0 }
+            : { delay: 0.6, duration: 2.5, times: [0, 0.1, 0.9, 1] }
+        }
       >
         {MENU.map(({ label, icon: Icon }, i) => (
           <li
@@ -94,7 +103,11 @@ export function AssistantDemo() {
     transition: still ? { duration: 0 } : { delay, duration: 0.3 },
   });
   return (
-    <div key={cycle} className={`${frame} flex h-[9.5rem] flex-col gap-2`} aria-hidden>
+    <div
+      key={cycle}
+      className={`${frame} flex h-[9.5rem] flex-col gap-2`}
+      aria-hidden
+    >
       <motion.p
         {...show(0.2)}
         className="ml-auto max-w-[80%] rounded-ns bg-ns-surface px-2.5 py-1.5"
@@ -104,8 +117,8 @@ export function AssistantDemo() {
       <motion.div {...show(1.1)} className="flex items-start gap-1.5">
         <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ns-accent" />
         <p className="text-ns-ink-secondary">
-          Not yet. She finds it in chapter 4, so a hint in chapter 3 would
-          set that up.
+          Not yet. She finds it in chapter 4, so a hint in chapter 3 would set
+          that up.
         </p>
       </motion.div>
       <motion.div
