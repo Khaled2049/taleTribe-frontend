@@ -1,0 +1,123 @@
+/* Inkwell skin over driver.js's popover. The doubled class beats driver's own
+   single-class rules without !important. */
+.driver-popover.tt-tour-popover {
+  @apply font-ui rounded-ns-lg shadow-ns-lg;
+  background-color: var(--ns-elevated);
+  color: var(--ns-ink);
+  border: 1px solid var(--ns-border);
+  padding: 1.25rem 1.25rem 1rem;
+  max-width: 22rem;
+}
+
+.tt-tour-popover .driver-popover-title {
+  @apply font-heading;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding-right: 1.5rem;
+}
+
+.tt-tour-popover .driver-popover-description {
+  color: var(--ns-ink-secondary);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.tt-tour-popover .driver-popover-close-btn {
+  color: var(--ns-ink-muted);
+}
+.tt-tour-popover .driver-popover-close-btn:hover,
+.tt-tour-popover .driver-popover-close-btn:focus-visible {
+  color: var(--ns-ink);
+}
+
+.tt-tour-popover .driver-popover-progress-text {
+  color: var(--ns-ink-muted);
+  font-size: 0.75rem;
+}
+
+.driver-popover.tt-tour-popover .driver-popover-footer-btn {
+  @apply font-ui rounded-ns;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.375rem 0.875rem;
+  color: var(--ns-ink-secondary);
+  background-color: transparent;
+  border: 1px solid var(--ns-border-strong);
+  text-shadow: none;
+}
+.driver-popover.tt-tour-popover .driver-popover-footer-btn:hover {
+  background-color: var(--ns-surface-hover);
+}
+.driver-popover.tt-tour-popover .driver-popover-next-btn {
+  color: var(--ns-bg);
+  background-color: var(--ns-accent);
+  border-color: var(--ns-accent);
+}
+.driver-popover.tt-tour-popover .driver-popover-next-btn:hover {
+  background-color: var(--ns-accent-hover);
+}
+.driver-popover.tt-tour-popover .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}
+
+/* driver draws the arrow as one coloured border side; recolour only that side. */
+.tt-tour-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--ns-elevated);
+}
+.tt-tour-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--ns-elevated);
+}
+.tt-tour-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--ns-elevated);
+}
+.tt-tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--ns-elevated);
+}
+
+.tt-tour-media {
+  margin-top: 0.75rem;
+}
+
+.tt-tour-keys {
+  margin-top: 0.625rem;
+  color: var(--ns-ink-muted);
+  font-size: 0.6875rem;
+}
+/* Keyboard hints mean nothing on a touch screen. */
+@media (hover: none), (pointer: coarse) {
+  .tt-tour-keys {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* driver positions the popover with inline styles; a bottom sheet overrides them. */
+  .driver-popover.tt-tour-popover {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    max-width: none;
+    width: 100%;
+    border-bottom: 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .tt-tour-popover .driver-popover-arrow {
+    display: none;
+  }
+  .driver-active-element {
+    scroll-margin-top: 12vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .driver-popover.tt-tour-popover,
+  .driver-overlay {
+    animation: none !important;
+    transition: opacity 0.15s linear !important;
+  }
+}

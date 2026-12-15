@@ -23,6 +23,7 @@ export const ParagraphCommentBubble: React.FC<ParagraphCommentBubbleProps> =
       <button
         type="button"
         data-cy="paragraph-comment-bubble"
+        data-tour={empty ? undefined : "reader-paragraph-comment"}
         data-count={empty ? "+" : countLabel(count)}
         aria-label={
           empty

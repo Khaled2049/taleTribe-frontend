@@ -2,6 +2,8 @@ import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import { useAuthContext } from "./contexts/AuthContext";
+import { TourHost } from "./components/tour/TourHost";
+import { tourEnabled } from "./lib/tour/flag";
 
 export const NavbarWrapper = () => {
   const location = useLocation();
@@ -32,6 +34,8 @@ export const NavbarWrapper = () => {
       </main>
 
       {!isEditorPage && !isReaderPage && !isPublicHome && <Footer />}
+
+      {tourEnabled && <TourHost />}
     </div>
   );
 };

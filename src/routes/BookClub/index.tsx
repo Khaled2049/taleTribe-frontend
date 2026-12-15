@@ -26,6 +26,7 @@ import {
   withMemberCountChange,
   withoutClub,
 } from "@/lib/bookClubList";
+import { tourAnchor } from "@/lib/tour/anchors";
 
 const NO_CLUBS: IClubSummary[] = [];
 
@@ -283,6 +284,7 @@ const BookClubs = () => {
             {user && (
               <button
                 onClick={handleShowCreateForm}
+                {...tourAnchor("book-clubs-start")}
                 className="group shrink-0 sm:mt-2 flex items-center gap-2 font-ui text-[11px] font-bold tracking-[0.14em] uppercase text-neutral-900 dark:text-white hover:text-dark-green dark:hover:text-light-green transition-colors duration-200"
               >
                 <span>Start a Club</span>

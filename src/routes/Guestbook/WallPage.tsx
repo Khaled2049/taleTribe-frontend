@@ -32,6 +32,7 @@ import FeedPager from "@/components/guestbook/FeedPager";
 import FeedModeToggle from "@/components/guestbook/FeedModeToggle";
 import { useStoredState } from "@/hooks/useStoredState";
 import { appScrollContainer } from "@/lib/scrollContainer";
+import { tourAnchor } from "@/lib/tour/anchors";
 import {
   doomCheckpoint,
   FEED_MODE_KEY,
@@ -222,7 +223,7 @@ const WallPage: React.FC = () => {
     <div className="min-h-screen bg-ns-bg">
       <SEOHead title="Your guestbook" noindex />
       <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-8 sm:py-9">
-        <header className="mb-6">
+        <header className="mb-6" {...tourAnchor("guestbook-tabs")}>
           <h1 className="sr-only">Your guestbook</h1>
           <GuestbookTabs
             active="wall"
@@ -262,12 +263,14 @@ const WallPage: React.FC = () => {
 
           <div className="mx-auto flex w-full min-w-0 max-w-[660px] flex-col gap-6 lg:col-start-2 lg:row-start-1">
             {user ? (
-              <WallComposer
-                currentUser={user}
-                policy={normalizePolicy(guestbookPolicy)}
-                onSubmit={handlePost}
-                isLoading={isPosting}
-              />
+              <div {...tourAnchor("guestbook-composer")}>
+                <WallComposer
+                  currentUser={user}
+                  policy={normalizePolicy(guestbookPolicy)}
+                  onSubmit={handlePost}
+                  isLoading={isPosting}
+                />
+              </div>
             ) : authLoading ? (
               <div
                 className="h-28 animate-pulse rounded-ns-lg border border-ns-border bg-ns-surface"
@@ -402,10 +405,12 @@ const WallPage: React.FC = () => {
                 current={guestbookPolicy}
                 isLoading={policyLoading}
               />
-              <NewMembers
-                viewerId={user.uid}
-                following={user.following ?? []}
-              />
+              <div {...tourAnchor("guestbook-new-members")}>
+                <NewMembers
+                  viewerId={user.uid}
+                  following={user.following ?? []}
+                />
+              </div>
             </div>
           )}
         </div>

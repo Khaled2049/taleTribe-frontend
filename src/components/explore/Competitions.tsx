@@ -26,6 +26,7 @@ import { getHostName } from "@/lib/competitionListing";
 import { ICompetition } from "@/types/ICompetition";
 import { SEOHead } from "@/components/seo/SEOHead";
 import { APP_NAME } from "@/config/seo";
+import { tourAnchor } from "@/lib/tour/anchors";
 
 const PAGE_SIZE = 8;
 
@@ -352,6 +353,7 @@ const Competitions: React.FC = () => {
                 </div>
                 <Link
                   to="/competitions/how-it-works"
+                  {...tourAnchor("competitions-how")}
                   className="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap font-ui text-[13px] font-semibold text-ns-ink-secondary hover:text-ns-ink transition-colors"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
@@ -369,7 +371,10 @@ const Competitions: React.FC = () => {
 
               {/* Every competition — the ledger table */}
               <div id="ledger" className="py-8 scroll-mt-24">
-                <div className="flex items-center gap-4 mb-5 flex-wrap">
+                <div
+                  className="flex items-center gap-4 mb-5 flex-wrap"
+                  {...tourAnchor("competitions-ledger")}
+                >
                   <h2 className="font-heading text-[32px] text-ns-ink shrink-0">
                     Every competition
                   </h2>
