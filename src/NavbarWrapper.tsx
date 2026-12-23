@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { sections } from "./components/layout/navbar/sections";
 import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
@@ -6,6 +8,23 @@ import { useAuthContext } from "./contexts/AuthContext";
 export const NavbarWrapper = () => {
   const location = useLocation();
   const { user } = useAuthContext();
+  const { pathname } = location;
+  const [previousPath, setPreviousPath] = useState(pathname);
+  const [showLoader, setShowLoader] = useState(false);
+  if (previousPath !== pathname) {
+    setPreviousPath(pathname);
+    setShowLoader(
+      sections.some(({ to }) => to === pathname && (to !== "/" || !!user)),
+    );
+  }
+
+  // Keep feedback visible on warm-cache switches while the next page mounts.
+  useEffect(() => {
+    if (!showLoader) return;
+    const timer = window.setTimeout(() => setShowLoader(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [pathname, showLoader]);
+
   const isEditorPage = location.pathname.startsWith("/create");
   const isReaderPage = location.pathname.startsWith("/story");
   const isPublicHome = location.pathname === "/" && !user;
@@ -20,7 +39,18 @@ export const NavbarWrapper = () => {
           let users navigate away with the browser back button. */}
       {!isEditorPage && <Navbar />}
 
+      {showLoader && (
+        <div role="status" className="flex flex-1 items-center justify-center">
+          <span
+            aria-hidden="true"
+            className="h-10 w-10 rounded-full border-2 border-ns-border border-t-ns-accent motion-safe:animate-spin"
+          />
+          <span className="sr-only">Loading page</span>
+        </div>
+      )}
+
       <main
+        hidden={showLoader}
         data-app-scroll
         className={`w-full min-h-0 flex-1 bg-ns-bg ${
           isEditorPage || isAuthPage ? "overflow-hidden" : "overflow-y-auto"
@@ -29,7 +59,9 @@ export const NavbarWrapper = () => {
         <Outlet />
       </main>
 
-      {!isEditorPage && !isReaderPage && !isPublicHome && <Footer />}
+      {!isEditorPage && !isReaderPage && !isPublicHome && !showLoader && (
+        <Footer />
+      )}
     </div>
   );
 };

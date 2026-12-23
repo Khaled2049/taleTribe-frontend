@@ -1,41 +1,22 @@
 import { Link, useLocation } from "react-router-dom";
-import { prefetchStoriesPage } from "@/routes/Story/prefetchStories";
+import { useAuthContext } from "@/contexts/AuthContext";
+import { matchesSection, sections } from "./sections";
 
 interface NavLinksProps {
   className?: string;
   onLinkClick?: () => void;
 }
 
-/**
- * Primary section navigation. Each section is its own top-level route — the
- * /explore shell that used to nest them is gone, and only redirects remain.
- */
-const SECTIONS: readonly {
-  to: string;
-  label: string;
-  prefetch?: () => void;
-}[] = [
-  {
-    to: "/stories",
-    label: "Stories",
-    prefetch: () => void prefetchStoriesPage(),
-  },
-  { to: "/competitions", label: "Competitions" },
-  { to: "/book-clubs", label: "Book Clubs" },
-];
-
 const NavLinks = ({ className = "", onLinkClick }: NavLinksProps) => {
   const location = useLocation();
 
-  const isActive = (to: string) =>
-    location.pathname === to ||
-    // A competition detail page is still the competitions section.
-    location.pathname.startsWith(`${to}/`);
+  const { user } = useAuthContext();
 
   return (
     <>
-      {SECTIONS.map((link) => {
-        const active = isActive(link.to);
+      {sections.map((link) => {
+        if (link.to === "/" && !user) return null;
+        const active = matchesSection(location.pathname, link.to);
         return (
           <Link
             key={link.to}
