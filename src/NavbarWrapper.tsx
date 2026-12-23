@@ -3,19 +3,15 @@ import { sections } from "./components/layout/navbar/sections";
 import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
-import { useAuthContext } from "./contexts/AuthContext";
 
 export const NavbarWrapper = () => {
   const location = useLocation();
-  const { user } = useAuthContext();
   const { pathname } = location;
   const [previousPath, setPreviousPath] = useState(pathname);
   const [showLoader, setShowLoader] = useState(false);
   if (previousPath !== pathname) {
     setPreviousPath(pathname);
-    setShowLoader(
-      sections.some(({ to }) => to === pathname && (to !== "/" || !!user)),
-    );
+    setShowLoader(sections.some(({ to }) => to === pathname));
   }
 
   // Keep feedback visible on warm-cache switches while the next page mounts.
@@ -27,7 +23,7 @@ export const NavbarWrapper = () => {
 
   const isEditorPage = location.pathname.startsWith("/create");
   const isReaderPage = location.pathname.startsWith("/story");
-  const isPublicHome = location.pathname === "/" && !user;
+  const isPublicHome = location.pathname === "/";
   const isAuthPage =
     location.pathname.startsWith("/sign-in") ||
     location.pathname.startsWith("/sign-up") ||

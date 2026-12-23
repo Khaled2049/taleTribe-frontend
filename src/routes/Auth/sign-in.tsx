@@ -7,7 +7,7 @@ import { APP_NAME } from "@/config/seo";
 /** Only same-origin relative paths — never absolute URLs (open-redirect guard). */
 const safeRedirect = (raw: string | null): string => {
   if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
-  return "/";
+  return "/guestbook";
 };
 
 const Signin: React.FC = () => {

@@ -12,7 +12,7 @@ export function prefetchGuestbookRoute(
   viewerId: string | null,
   client: QueryClient = appQueryClient,
 ) {
-  if (path === "/" || path === "/guestbook") {
+  if (path === "/guestbook") {
     if (!viewerId) return Promise.resolve();
     void import("./WallPage").catch(() => undefined);
     return client.prefetchInfiniteQuery(wallFeedQuery(viewerId, "all"));

@@ -225,13 +225,13 @@ const CompleteSignup: React.FC = () => {
       setKeySave("saved");
       setApiKey("");
       // Brief confirmation, then finish.
-      setTimeout(() => navigate("/"), 900);
+      setTimeout(() => navigate("/guestbook"), 900);
     } catch {
       setKeySave("error");
     }
   };
 
-  const finish = () => navigate("/");
+  const finish = () => navigate("/guestbook");
 
   const handleWalletConnect = async () => {
     try {
