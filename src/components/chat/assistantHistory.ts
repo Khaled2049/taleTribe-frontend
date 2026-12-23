@@ -11,12 +11,17 @@ import {
   type AssistantThread,
   type AssistantThreadPage,
   type AssistantMessagePage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type RewindResult,
 } from "@novelsync/story-data-client";
+import type { EditMode } from "@novelsync/assistant-contracts";
 
 const STORAGE_VERSION = 1;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
-const DEFAULT_THREAD_TITLE = "New conversation";
+/** story-data's title for a thread nobody has named yet. */
+export const DEFAULT_THREAD_TITLE = "New conversation";
 const MAX_TITLE_LENGTH = 60;
 
 export type ThreadRepository = {
@@ -25,7 +30,12 @@ export type ThreadRepository = {
     cursor?: string,
     limit?: number,
   ): Promise<AssistantThreadPage>;
-  createThread(storyId: string, title?: string): Promise<AssistantThread>;
+  createThread(
+    storyId: string,
+    title?: string,
+    model?: string | null,
+    planMode?: boolean,
+  ): Promise<AssistantThread>;
   listMessages(
     storyId: string,
     threadId: string,
@@ -57,22 +67,49 @@ export type ThreadRepository = {
   updateThread(
     storyId: string,
     thread: AssistantThread,
-    patch: { title?: string; archived?: boolean },
+    patch: {
+      title?: string;
+      archived?: boolean;
+      model?: string;
+      planMode?: boolean;
+      editMode?: "ask" | "auto" | "read_only";
+    },
   ): Promise<AssistantThread>;
   getThread(storyId: string, threadId: string): Promise<AssistantThread>;
+  listCheckpoints(
+    storyId: string,
+    threadId: string,
+  ): Promise<AssistantCheckpoint[]>;
+  createCheckpoint(
+    storyId: string,
+    threadId: string,
+    input: { messageKey: string; approvalId: string; items: CheckpointItem[] },
+  ): Promise<AssistantCheckpoint>;
+  markRewound(
+    storyId: string,
+    threadId: string,
+    checkpointId: string,
+    results: RewindResult[],
+  ): Promise<AssistantCheckpoint>;
+  truncateThread(
+    storyId: string,
+    threadId: string,
+    fromMessageKey: string,
+  ): Promise<AssistantThread>;
 };
 
 export type ConversationTarget =
   | { mode: "latest" }
   | { mode: "new"; nonce: number }
-  | { mode: "thread"; threadId: string };
+  // `reload` remounts the same thread, e.g. after its tail was cut.
+  | { mode: "thread"; threadId: string; reload?: number };
 
 export function conversationKey(target: ConversationTarget): string {
   switch (target.mode) {
     case "new":
       return `new:${target.nonce}`;
     case "thread":
-      return `thread:${target.threadId}`;
+      return `thread:${target.threadId}${target.reload ? `:${target.reload}` : ""}`;
     default:
       return "latest";
   }
@@ -229,6 +266,12 @@ function serialize(item: ExportedMessageRepositoryItem) {
 export class AssistantThreadSession {
   private existing: Promise<AssistantThread | null> | null = null;
   private thread: AssistantThread | null = null;
+  // Chosen before the thread exists; written when the first send creates it.
+  private pendingModel: string | null = null;
+  private pendingPlanMode = false;
+  private pendingEditMode: EditMode = "ask";
+  // Settings writes share the thread's If-Match, so they run one at a time.
+  private settingsWrite: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly storyId: string,
@@ -285,9 +328,124 @@ export class AssistantThreadSession {
   async ensureThread(): Promise<AssistantThread> {
     const existing = this.thread ?? (await this.loadExisting());
     if (existing) return existing;
-    this.thread = await this.repository.createThread(this.storyId);
+    this.thread =
+      this.pendingModel || this.pendingPlanMode
+        ? await this.repository.createThread(
+            this.storyId,
+            undefined,
+            this.pendingModel,
+            this.pendingPlanMode || undefined,
+          )
+        : await this.repository.createThread(this.storyId);
     this.existing = Promise.resolve(this.thread);
+    if (this.pendingEditMode !== "ask") {
+      // Rare enough (a mode picked before the first message) to cost a patch.
+      await this.setEditMode(this.pendingEditMode).catch(() => undefined);
+    }
     return this.thread;
+  }
+
+  /** Run one settings write after the last, so it sends the revision that one left. */
+  private serialize(write: () => Promise<void>): Promise<void> {
+    const run = this.settingsWrite.then(write);
+    this.settingsWrite = run.catch(() => undefined);
+    return run;
+  }
+
+  /** The edit mode as saved, for showing after a write fails. */
+  savedEditMode(): EditMode {
+    return this.thread ? (this.thread.editMode ?? "ask") : this.pendingEditMode;
+  }
+
+  /** Save how much the assistant may change in this thread without asking. */
+  setEditMode(mode: EditMode): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingEditMode = mode;
+        return;
+      }
+      if ((thread.editMode ?? "ask") === mode) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        editMode: mode,
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
+    });
+  }
+
+  /** Save the writer's model choice on the thread; null means the default. */
+  setModel(model: string | null): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingModel = model;
+        return;
+      }
+      if ((thread.model ?? null) === model) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        model: model ?? "",
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
+    });
+  }
+
+  /** Save whether this thread plans before it drafts. */
+  setPlanMode(on: boolean): Promise<void> {
+    return this.serialize(async () => {
+      const thread = this.thread ?? (await this.loadExisting());
+      if (!thread) {
+        this.pendingPlanMode = on;
+        return;
+      }
+      if (Boolean(thread.planMode) === on) return;
+      const updated = await this.repository.updateThread(this.storyId, thread, {
+        planMode: on,
+      });
+      this.thread = updated;
+      this.existing = Promise.resolve(updated);
+    });
+  }
+
+  async checkpoints(): Promise<AssistantCheckpoint[]> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) return [];
+    return this.repository.listCheckpoints(this.storyId, thread.id);
+  }
+
+  async recordCheckpoint(input: {
+    messageKey: string;
+    approvalId: string;
+    items: CheckpointItem[];
+  }): Promise<AssistantCheckpoint> {
+    const thread = await this.ensureThread();
+    return this.repository.createCheckpoint(this.storyId, thread.id, input);
+  }
+
+  async markRewound(
+    checkpoint: AssistantCheckpoint,
+    results: RewindResult[],
+  ): Promise<void> {
+    await this.repository.markRewound(
+      this.storyId,
+      checkpoint.threadId,
+      checkpoint.id,
+      results,
+    );
+  }
+
+  /** Delete the message with this key and everything after it. */
+  async truncateFrom(messageKey: string): Promise<AssistantThread> {
+    const thread = await this.ensureThread();
+    const updated = await this.repository.truncateThread(
+      this.storyId,
+      thread.id,
+      messageKey,
+    );
+    this.thread = updated;
+    this.existing = Promise.resolve(updated);
+    return updated;
   }
 
   async threadId(): Promise<string> {
@@ -301,38 +459,53 @@ export class AssistantThreadSession {
     if (thread.title !== DEFAULT_THREAD_TITLE) return;
     const title = titleFromMessage(text);
     if (!title) return;
-    try {
-      const renamed = await this.repository.updateThread(this.storyId, thread, {
+    await this.serialize(async () => {
+      const latest = this.thread ?? thread;
+      const renamed = await this.repository.updateThread(this.storyId, latest, {
         title,
       });
       this.thread = renamed;
       this.existing = Promise.resolve(renamed);
-    } catch {
-      return;
+    }).catch(() => undefined);
+  }
+
+  /** Every stored message of the thread, in sequence order, across reply branches. */
+  private async allMessages(
+    thread: AssistantThread,
+  ): Promise<AssistantMessage[]> {
+    const messages: AssistantMessage[] = [];
+    let cursor: string | undefined;
+    for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
+      const page = await this.repository.listMessages(
+        this.storyId,
+        thread.id,
+        cursor,
+        PAGE_SIZE,
+      );
+      messages.push(...page.messages);
+      if (!page.nextCursor) return messages;
+      cursor = page.nextCursor;
     }
+    throw new Error("Assistant history exceeded the pagination safety limit.");
+  }
+
+  /**
+   * The keys of the stored message with this key and of every later one, on
+   * any reply branch: exactly the messages `truncateFrom` deletes.
+   */
+  async messageKeysFrom(messageKey: string): Promise<string[]> {
+    const thread = this.thread ?? (await this.loadExisting());
+    if (!thread) return [];
+    const keys = (await this.allMessages(thread))
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((message) => message.idempotencyKey);
+    const start = keys.indexOf(messageKey);
+    return start < 0 ? [] : keys.slice(start);
   }
 
   history(): ThreadHistoryAdapter {
     const persisted = new Map<string, AssistantMessage>();
-
-    const loadAll = async (thread: AssistantThread) => {
-      const messages: AssistantMessage[] = [];
-      let cursor: string | undefined;
-      for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
-        const page = await this.repository.listMessages(
-          this.storyId,
-          thread.id,
-          cursor,
-          PAGE_SIZE,
-        );
-        messages.push(...page.messages);
-        if (!page.nextCursor) return messages;
-        cursor = page.nextCursor;
-      }
-      throw new Error(
-        "Assistant history exceeded the pagination safety limit.",
-      );
-    };
+    const loadAll = (thread: AssistantThread) => this.allMessages(thread);
 
     const findPersisted = async (
       localMessageId: string,

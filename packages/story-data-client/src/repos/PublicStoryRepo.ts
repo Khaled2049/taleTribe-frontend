@@ -35,6 +35,7 @@ interface ApiPublicStory {
   nextChapterOn?: string;
   readerNote?: string;
   readerNoteUpdatedAt?: string;
+  paragraphCommentsOpen?: boolean;
 }
 
 interface ApiPublicChapter {
@@ -139,9 +140,7 @@ class PublicStoryRepo {
     };
   }
 
-  async getStoryDetail(
-    storyId: string,
-  ): Promise<{
+  async getStoryDetail(storyId: string): Promise<{
     story: Story;
     author: PublicStoryAuthor;
     chapters: Omit<Chapter, "content">[];

@@ -51,7 +51,7 @@ const Navbar = () => {
           aria-hidden="true"
         />
         <nav
-          className="mx-auto flex h-[76px] max-w-[1240px] items-center justify-between px-5 sm:px-8 lg:px-10"
+          className="mx-auto flex h-14 max-w-[1240px] items-center justify-between px-5 sm:px-8 lg:px-10"
           aria-label="Primary navigation"
         >
           <Link
@@ -61,12 +61,12 @@ const Navbar = () => {
             aria-label={`${APP_NAME} home`}
           >
             <span
-              className="relative flex h-7 w-7 items-center justify-center rounded-full border border-ns-border-strong bg-ns-accent-subtle transition-colors duration-300 group-hover:border-ns-accent"
+              className="relative flex h-6 w-6 items-center justify-center rounded-full border border-ns-border-strong bg-ns-accent-subtle transition-colors duration-300 group-hover:border-ns-accent"
               aria-hidden="true"
             >
-              <span className="h-3.5 w-px -rotate-[28deg] bg-ns-accent" />
+              <span className="h-3 w-px -rotate-[28deg] bg-ns-accent" />
             </span>
-            <span className="font-heading text-[1.65rem] font-medium tracking-[-0.02em]">
+            <span className="font-heading text-[1.4rem] font-medium tracking-[-0.02em]">
               {APP_NAME}
             </span>
           </Link>
@@ -93,8 +93,8 @@ const Navbar = () => {
 
             {/* User Dropdown */}
             {loading ? (
-              <div className="flex items-center justify-center w-10 h-10">
-                <Loader className="w-6 h-6 animate-spin text-ns-accent" />
+              <div className="flex items-center justify-center w-8 h-8">
+                <Loader className="w-5 h-5 animate-spin text-ns-accent" />
               </div>
             ) : user ? (
               <div className="relative" ref={dropdownContainerRef}>
@@ -103,7 +103,7 @@ const Navbar = () => {
                     e.stopPropagation();
                     toggleDropdown();
                   }}
-                  className="flex items-center gap-3 rounded-full border border-ns-border py-1.5 pl-1.5 pr-3 transition-all hover:border-ns-accent/40 hover:bg-ns-surface focus:outline-none focus:ring-2 focus:ring-[var(--ns-ring)] focus:ring-offset-2 focus:ring-offset-[var(--ns-ring-offset)]"
+                  className="flex items-center gap-2 rounded-full border border-ns-border py-1 pl-1 pr-3 transition-all hover:border-ns-accent/40 hover:bg-ns-surface focus:outline-none focus:ring-2 focus:ring-[var(--ns-ring)] focus:ring-offset-2 focus:ring-offset-[var(--ns-ring-offset)]"
                   aria-label="User menu"
                   aria-expanded={isDropdownOpen}
                 >
@@ -111,11 +111,11 @@ const Navbar = () => {
                     <img
                       src={user.photoURL}
                       alt="User Avatar"
-                      className="w-9 h-9 rounded-full border-2 border-ns-border object-cover flex-shrink-0"
+                      className="w-7 h-7 rounded-full border-2 border-ns-border object-cover flex-shrink-0"
                     />
                   ) : (
-                    <div className="w-9 h-9 rounded-full bg-ns-accent flex items-center justify-center flex-shrink-0">
-                      <User className="w-5 h-5 text-white" />
+                    <div className="w-7 h-7 rounded-full bg-ns-accent flex items-center justify-center flex-shrink-0">
+                      <User className="w-4 h-4 text-white" />
                     </div>
                   )}
                   <span className="font-ui text-sm font-semibold text-ns-ink truncate max-w-[180px]">
@@ -134,13 +134,13 @@ const Navbar = () => {
                 <ThemeToggle />
                 <Link
                   to="/sign-in"
-                  className="px-2.5 py-2 font-ui text-sm font-medium text-ns-ink-secondary no-underline transition-colors duration-200 hover:text-ns-ink sm:px-3"
+                  className="px-2.5 py-1.5 font-ui text-sm font-medium text-ns-ink-secondary no-underline transition-colors duration-200 hover:text-ns-ink sm:px-3"
                 >
                   Sign in
                 </Link>
                 <Link
                   to="/sign-up"
-                  className="rounded-full bg-ns-ink px-5 py-2.5 font-ui text-sm font-semibold text-ns-bg no-underline transition-all duration-200 hover:-translate-y-0.5 hover:bg-ns-accent hover:text-[var(--ns-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ns-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ns-bg active:translate-y-0"
+                  className="rounded-full bg-ns-ink px-4 py-1.5 font-ui text-sm font-semibold text-ns-bg no-underline transition-all duration-200 hover:-translate-y-0.5 hover:bg-ns-accent hover:text-[var(--ns-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ns-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ns-bg active:translate-y-0"
                 >
                   Get started
                 </Link>
@@ -151,11 +151,11 @@ const Navbar = () => {
           <div className="flex items-center gap-3 lg:hidden">
             <button
               onClick={toggleMobileMenu}
-              className="rounded-full border border-ns-border-strong bg-ns-surface p-2 text-ns-ink-secondary transition-colors hover:border-ns-accent hover:text-ns-accent focus:outline-none focus:ring-2 focus:ring-[var(--ns-ring)] active:scale-95"
+              className="rounded-full border border-ns-border-strong bg-ns-surface p-1.5 text-ns-ink-secondary transition-colors hover:border-ns-accent hover:text-ns-accent focus:outline-none focus:ring-2 focus:ring-[var(--ns-ring)] active:scale-95"
               aria-label="Toggle mobile menu"
               aria-expanded={isMobileMenuOpen}
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
           </div>
         </nav>

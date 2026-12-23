@@ -9,7 +9,7 @@ import { formatTokenAmount } from "@/lib/money";
 import { TALE_DECIMALS, TALE_SYMBOL, type MinorUnits } from "@/types/IToken";
 
 /**
- * $TALE balance card, rendered on the Profile page (owner settings). Shares
+ * $TALE balance card, rendered in Settings → Account. Shares
  * data hooks and formatting with TokenBalanceBadge (that one stays as the
  * inline span used elsewhere) but needs its own layout, so it isn't reused
  * directly.

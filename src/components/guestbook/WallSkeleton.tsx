@@ -51,14 +51,8 @@ export const WallPageSkeleton: React.FC<{ title?: string }> = ({ title }) => (
   <div className="min-h-screen bg-ns-bg">
     <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-8 sm:py-9">
       <header className="mb-6">
-        {title ? (
-          <h1 className="font-heading text-3xl sm:text-[44px] text-ns-ink leading-none tracking-[-0.015em]">
-            {title}
-          </h1>
-        ) : (
-          <div className={`h-[30px] sm:h-[44px] w-72 max-w-full ${pulse}`} />
-        )}
-        <div className="mt-3.5 flex gap-4">
+        {title && <h1 className="sr-only">{title}</h1>}
+        <div className="flex gap-4">
           <div className={`h-7 w-16 ${pulse}`} />
           <div className={`h-7 w-20 ${pulse}`} />
         </div>

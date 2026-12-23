@@ -42,6 +42,7 @@ export type {
 export {
   guestbookRepo,
   type GuestbookReplyPage,
+  type GuestbookSettings,
 } from "./repos/GuestbookRepo.js";
 export {
   assistantThreadRepo,
@@ -51,6 +52,11 @@ export {
   type AssistantMessageStatus,
   type AssistantThread,
   type AssistantThreadPage,
+  type AssistantCheckpoint,
+  type CheckpointItem,
+  type CheckpointKind,
+  type RewindResult,
+  type RewindStatus,
 } from "./repos/AssistantThreadRepo.js";
 export {
   PEOPLE_PAGE_SIZE,
@@ -64,6 +70,13 @@ export {
   type PublicStoryAuthor,
   type PublicStoryPage,
 } from "./repos/PublicStoryRepo.js";
+export {
+  paragraphCommentRepo,
+  type ParagraphCommentCount,
+  type ParagraphCommentRepo,
+  type ParagraphCommentSummary,
+  type ParagraphCommentTarget,
+} from "./repos/ParagraphCommentRepo.js";
 export { readingHistoryRepo } from "./repos/ReadingHistoryRepo.js";
 export {
   storySocialRepo,
@@ -85,6 +98,22 @@ export {
   type StoryTense,
 } from "./repos/StoryVoiceRepo.js";
 export {
+  storyMemoryRepo,
+  STORY_MEMORY_SECTIONS,
+  STORY_MEMORY_LIMITS,
+  type StoryMemory,
+  type StoryMemoryEntry,
+  type StoryMemorySection,
+} from "./repos/StoryMemoryRepo.js";
+export {
   storyWorldbuildingRepo,
   StoryWorldbuildingRepo,
 } from "./repos/StoryWorldbuildingRepo.js";
+
+export {
+  reviewRepo,
+  type Review,
+  type ReviewReply,
+  type ReviewStory,
+  type ReviewDraft,
+} from "./repos/ReviewRepo.js";

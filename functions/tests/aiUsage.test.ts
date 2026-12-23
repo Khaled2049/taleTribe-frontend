@@ -21,17 +21,14 @@ describe("parseUsageRange", () => {
 
 describe("usageFlags", () => {
   const now = new Date("2026-10-22T12:00:00Z");
-  const base = { heavyDays: 0, mostPurchasesInADay: 0, rank: 0, accountCreatedAt: new Date("2026-01-01T00:00:00Z") };
+  const base = { heavyDays: 0, rank: 0, accountCreatedAt: new Date("2026-01-01T00:00:00Z") };
 
   it("flags nothing for an ordinary heavy user", () => {
-    assert.deepEqual(usageFlags({ ...base, heavyDays: 2, mostPurchasesInADay: 2 }, now), []);
+    assert.deepEqual(usageFlags({ ...base, heavyDays: 2 }, now), []);
   });
 
-  it("flags repeated daily-limit days and maxed-out top-ups", () => {
-    assert.deepEqual(usageFlags({ ...base, heavyDays: 3, mostPurchasesInADay: 3 }, now), [
-      "at_daily_limit",
-      "max_top_ups",
-    ]);
+  it("flags repeated daily-limit days", () => {
+    assert.deepEqual(usageFlags({ ...base, heavyDays: 3 }, now), ["at_daily_limit"]);
   });
 
   it("flags a new account only near the top of the list", () => {

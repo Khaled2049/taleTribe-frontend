@@ -379,6 +379,7 @@ describe("run state accumulation", () => {
     expect(state.streamingText).toBe("");
     expect(state.usage).toMatchObject({
       promptTokens: 30,
+      lastPromptTokens: 20,
       completionTokens: 6,
       credits: 4,
       modelCalls: 2,

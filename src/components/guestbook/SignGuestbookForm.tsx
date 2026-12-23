@@ -1,23 +1,35 @@
+import { DiscoveryFields } from "./DiscoveryFields";
+import { NoteOptions, type NoteExtras } from "./NoteOptions";
 import React, { useState } from "react";
 
 interface SignGuestbookFormProps {
+  initialStory?: NoteExtras["story"];
+  ownerId: string;
   ownerUsername: string;
-  onSubmit: (content: string) => Promise<void>;
+  onSubmit: (content: string, options: NoteExtras) => Promise<void>;
   isLoading?: boolean;
 }
 
 const SignGuestbookForm: React.FC<SignGuestbookFormProps> = ({
+  ownerId,
   ownerUsername,
+  initialStory,
   onSubmit,
   isLoading = false,
 }) => {
+  const [options, setOptions] = useState<NoteExtras>({ story: initialStory });
+  const defaultKind = initialStory ? "appreciation" : "note";
+  const [kind, setKind] = useState<NoteExtras["kind"]>(defaultKind);
   const [content, setContent] = useState("");
   const maxCharacters = 280;
 
+  const needsStory = kind === "recommendation" && !options.story;
   const submitEntry = async () => {
-    if (!content.trim() || isLoading) return;
+    if (needsStory || !content.trim() || isLoading) return;
     try {
-      await onSubmit(content.trim());
+      await onSubmit(content.trim(), { ...options, kind });
+      setKind(defaultKind);
+      setOptions({});
       setContent("");
     } catch (error) {
       console.error("Error in form submission:", error);
@@ -51,11 +63,50 @@ const SignGuestbookForm: React.FC<SignGuestbookFormProps> = ({
         <span className="font-bold text-ns-ink">@{ownerUsername}</span>.
       </p>
 
+      <div
+        role="group"
+        aria-label="Choose note type"
+        className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-sm mb-3"
+      >
+        {(
+          [
+            "note",
+            "question",
+            "appreciation",
+            ...(initialStory ? [] : (["recommendation"] as const)),
+          ] as const
+        ).map((value) => (
+          <button
+            key={value}
+            type="button"
+            disabled={isLoading}
+            aria-pressed={kind === value}
+            className="text-ns-ink-secondary aria-pressed:text-ns-accent aria-pressed:underline underline-offset-4"
+            onClick={() => setKind(value)}
+          >
+            {value === "note"
+              ? "Note"
+              : value === "question"
+                ? "Question"
+                : value === "recommendation"
+                  ? "Recommend"
+                  : "Appreciation"}
+          </button>
+        ))}
+      </div>
       <textarea
         value={content}
         onChange={(e) => setContent(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Sign the guestbook…"
+        placeholder={
+          kind === "question"
+            ? "What would you like to ask the author?"
+            : kind === "appreciation"
+              ? "Which moment stayed with you?"
+              : kind === "recommendation"
+                ? "Why would this reader enjoy the story?"
+                : "Sign the guestbook…"
+        }
         rows={2}
         maxLength={maxCharacters}
         disabled={isLoading}
@@ -68,6 +119,23 @@ const SignGuestbookForm: React.FC<SignGuestbookFormProps> = ({
         "
       />
 
+      {initialStory ? (
+        <NoteOptions
+          ownerId={ownerId}
+          value={options}
+          onChange={setOptions}
+          disabled={isLoading}
+        />
+      ) : (
+        <fieldset disabled={isLoading} className="min-w-0">
+          <DiscoveryFields
+            owner={ownerId}
+            content={content}
+            value={{ ...options, kind }}
+            change={setOptions}
+          />
+        </fieldset>
+      )}
       <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-ns-border">
         <span
           className={`font-ui text-[13px] tabular-nums ${
@@ -83,11 +151,11 @@ const SignGuestbookForm: React.FC<SignGuestbookFormProps> = ({
 
         <div className="flex items-center gap-3">
           <span className="font-ui text-[12.5px] text-ns-ink-muted">
-            Visible on their wall
+            Public note
           </span>
           <button
             type="submit"
-            disabled={!content.trim() || isLoading || isOverLimit}
+            disabled={needsStory || !content.trim() || isLoading || isOverLimit}
             className="
               inline-flex items-center px-5 py-[9px]
               bg-ns-accent text-white rounded-full

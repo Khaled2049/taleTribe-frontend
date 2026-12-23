@@ -38,6 +38,8 @@ type EditorSession = {
   chapterId: string;
   editor: Editor;
   getChapterTitle: () => string;
+  /** Whether readers can see the chapter, so the assistant never auto-saves into it. */
+  getReleased?: () => boolean;
   getPersistedRevision: () => number | undefined;
   getDirty: () => boolean;
   flushAndWait: () => Promise<number | undefined>;
@@ -208,6 +210,11 @@ export class EditorBridgeStore {
     return this.active?.getChapterTitle() ?? null;
   }
 
+  /** Unknown counts as released, so auto-apply fails closed. */
+  isActiveChapterReleased(): boolean {
+    return this.active?.getReleased?.() ?? true;
+  }
+
   async prepareSnapshot(): Promise<AssistantEditorContext | null> {
     const active = this.active;
     if (!active || active.storyId !== this.storyId) return null;
@@ -257,8 +264,42 @@ export class EditorBridgeStore {
     return { ok: true };
   }
 
+  /** Put the open chapter back, only if it is still at `afterRevision` with nothing unsaved. */
+  async restoreChapter(
+    chapterId: string,
+    html: string,
+    afterRevision: number,
+  ): Promise<ChapterRestore> {
+    const active = this.active;
+    if (!active || active.storyId !== this.storyId)
+      return { status: "not_open" };
+    if (active.chapterId !== chapterId) return { status: "not_open" };
+    if (sessionDirty(active) || sessionRevision(active) !== afterRevision)
+      return { status: "conflict" };
+    active.editor.commands.setContent(html, { emitUpdate: true });
+    const restoredVersion = active.documentVersion;
+    try {
+      const revision = await active.flushAndWait();
+      if (this.active === active) markSaved(active, revision);
+      // Typing during the save can land in it; that revision is not only the restore.
+      const clean = active.documentVersion === restoredVersion;
+      return { status: "restored", revision: clean ? revision : undefined };
+    } catch (error) {
+      return {
+        status: error instanceof StoryDataConflictError ? "conflict" : "failed",
+      };
+    }
+  }
+
   async applyProposal(
     proposal: ProposeEditorEditArgs,
+    /**
+     * Receives the chapter as it was and the revision that holds this edit
+     * alone, for the turn's checkpoint. Not called when the writer typed before
+     * the save finished: that revision holds their text too, and restoring
+     * `html` over it would delete it.
+     */
+    checkpoint?: (entry: CheckpointCapture) => void,
   ): Promise<EditorApplyResult> {
     const active = this.active;
     const check = this.inspectProposal(proposal);
@@ -282,6 +323,8 @@ export class EditorBridgeStore {
       };
     }
     const before = active.editor.state.doc;
+    const beforeHtml = checkpoint ? active.editor.getHTML() : "";
+    const title = active.getChapterTitle();
     const transaction = active.editor.state.tr
       .insertText(operation.replacementText ?? "", operation.from, operation.to)
       .setMeta("assistant-approved-edit", true)
@@ -296,9 +339,21 @@ export class EditorBridgeStore {
       };
     }
 
+    const appliedVersion = active.documentVersion;
     try {
       const persistedRevision = await active.flushAndWait();
       if (this.active === active) markSaved(active, persistedRevision);
+      if (
+        checkpoint &&
+        persistedRevision !== undefined &&
+        active.documentVersion === appliedVersion
+      ) {
+        checkpoint({
+          html: beforeHtml,
+          title,
+          afterRevision: persistedRevision,
+        });
+      }
       return {
         status: "saved",
         chapterId: active.chapterId,
@@ -318,6 +373,19 @@ export class EditorBridgeStore {
     }
   }
 }
+
+export type CheckpointCapture = {
+  html: string;
+  title: string;
+  /** The revision the save left, holding nothing but the assistant's edit. */
+  afterRevision: number;
+};
+
+export type ChapterRestore = {
+  status: "restored" | "conflict" | "failed" | "not_open";
+  /** The revision the restore was saved at, when it was. */
+  revision?: number;
+};
 
 const EditorBridgeContext = createContext<EditorBridgeStore | null>(null);
 

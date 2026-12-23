@@ -5,8 +5,10 @@ import {
   editorContinuationSchema,
   emptyRunState,
   entityContinuationSchema,
+  planContinuationSchema,
   proposeEditorEditSchema,
   proposeStoryChangesSchema,
+  scenePlanSchema,
   type AssistantContinuation,
 } from "@novelsync/assistant-contracts";
 import {
@@ -20,7 +22,15 @@ import {
   type AssistantFailure,
 } from "./assistantRunModel";
 import { buildHelpRunResult, buildLocalNotice } from "./localHelpResult";
-import { parseRoomCommand, parseSlashCommand } from "./slashCommands";
+import {
+  parseModelCommand,
+  parseModeCommand,
+  parseSessionCommand,
+  parsePlanCommand,
+  parseRememberCommand,
+  parseRoomCommand,
+  parseSlashCommand,
+} from "./slashCommands";
 import type { EditorActionLedger } from "./editorActionLedger";
 import { objectValue, proposalArgs } from "./toolParts";
 
@@ -40,6 +50,13 @@ const APPROVAL_KINDS = {
     proposalSchema: proposeStoryChangesSchema,
     continuationSchema: entityContinuationSchema,
     failure: "The story change could not be resumed safely. Please retry.",
+  },
+  draft_scene_plan: {
+    kind: "plan_approval",
+    proposeTool: "propose_scene_plan",
+    proposalSchema: scenePlanSchema,
+    continuationSchema: planContinuationSchema,
+    failure: "The plan decision could not be resumed safely. Please retry.",
   },
 } as const;
 
@@ -93,10 +110,12 @@ export function continuationForMessage(
     proposalId,
     decision: action.decision,
     proposal: proposal.data,
-    // Both schemas are strict, so each gets only its own result field.
+    // Every schema is strict, so each gets only its own result field.
     ...(spec.kind === "editor_approval"
       ? { result: action.result }
-      : { results: action.results }),
+      : spec.kind === "entity_approval"
+        ? { results: action.results }
+        : { plan: action.plan }),
     feedback: action.feedback,
   }) as AssistantContinuation;
 }
@@ -122,6 +141,12 @@ export function createAssistantAdapter({
   actionLedger,
   editsEnabled,
   onVoiceUpdated,
+  onModelCommand,
+  onRememberCommand,
+  onPlanCommand,
+  takePlanMode,
+  onModeCommand,
+  onClearCommand,
 }: {
   storyId: string;
   activeRequest: ActiveRequestRef;
@@ -130,6 +155,18 @@ export function createAssistantAdapter({
   /** Mirrors the server flag, so `/help` never lists a tool a run won't offer. */
   editsEnabled: boolean;
   onVoiceUpdated?: (changeId: string) => void;
+  /** Handles `/model [name]` locally and returns the reply to show. */
+  onModelCommand?: (name: string) => string;
+  /** Saves `/remember <note>` to story memory and returns the reply to show. */
+  onRememberCommand?: (note: string) => Promise<string>;
+  /** Toggles the thread's plan mode for a bare `/plan` and returns the reply. */
+  onPlanCommand?: () => string;
+  /** Whether this send runs in plan mode; read once per send. */
+  takePlanMode?: () => boolean;
+  /** Shows or sets the thread's edit mode for `/mode [name]`; returns the reply. */
+  onModeCommand?: (name: string) => string;
+  /** Starts a new conversation for `/clear`; returns the reply left in this one. */
+  onClearCommand?: () => string;
 }): ChatModelAdapter {
   return {
     async *run({ abortSignal, messages, unstable_getMessage }) {
@@ -155,6 +192,36 @@ export function createAssistantAdapter({
           return;
         }
 
+        // `/model [name]` changes the model locally; it is never a run.
+        const modelName = continuation ? null : parseModelCommand(prompt);
+        if (modelName !== null && onModelCommand) {
+          yield buildLocalNotice(onModelCommand(modelName));
+          return;
+        }
+
+        const modeName = continuation ? null : parseModeCommand(prompt);
+        if (modeName !== null && onModeCommand) {
+          yield buildLocalNotice(onModeCommand(modeName));
+          return;
+        }
+
+        const session = continuation ? null : parseSessionCommand(prompt);
+        if (session === "clear" && onClearCommand) {
+          yield buildLocalNotice(onClearCommand());
+          return;
+        }
+
+        // `/remember <note>` writes story memory directly; it is never a run.
+        const note = continuation ? null : parseRememberCommand(prompt);
+        if (note !== null && onRememberCommand) {
+          yield buildLocalNotice(
+            note
+              ? await onRememberCommand(note)
+              : "Add what to remember after /remember — for example: /remember rules: Mara never swears.",
+          );
+          return;
+        }
+
         // `/room <question>` convenes the specialists on purpose. The command
         // is stripped, so the room is briefed with the question itself.
         const roomQuestion = continuation ? null : parseRoomCommand(prompt);
@@ -165,12 +232,39 @@ export function createAssistantAdapter({
           return;
         }
 
+        // `/plan` toggles plan mode; `/plan <request>` plans this one message.
+        const planRequest =
+          continuation || roomQuestion !== null
+            ? null
+            : parsePlanCommand(prompt);
+        if (planRequest === "") {
+          yield buildLocalNotice(
+            onPlanCommand?.() ??
+              "Plan mode isn’t available here. Ask for the scene directly.",
+          );
+          return;
+        }
+        const planned =
+          !continuation &&
+          !roomQuestion &&
+          session !== "compact" &&
+          (planRequest !== null || (takePlanMode?.() ?? false));
+
         for await (const event of streamAssistantRun(
           storyId,
-          roomQuestion ?? prompt,
+          roomQuestion ?? planRequest ?? prompt,
           signal,
           transport,
-          { continuation, mode: roomQuestion ? "room" : undefined },
+          {
+            continuation,
+            mode: roomQuestion
+              ? "room"
+              : planned
+                ? "plan"
+                : session === "compact"
+                  ? "compact"
+                  : undefined,
+          },
         )) {
           state = applyEvent(state, event);
           if (

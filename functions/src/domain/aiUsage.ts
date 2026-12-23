@@ -15,18 +15,14 @@ export function parseUsageRange(query: Record<string, unknown>): { from?: string
   return range;
 }
 
-// KEEP IN SYNC with max_purchases_per_day_per_user in creditProxy's Terraform;
-// Functions cannot read the usage service's configuration.
-export const MAX_PURCHASES_PER_DAY = 3;
 const NEW_ACCOUNT_DAYS = 7;
 const NEW_ACCOUNT_RANK = 10;
 const LIMIT_DAYS = 3;
 
-export type UsageFlag = "at_daily_limit" | "new_account" | "max_top_ups";
+export type UsageFlag = "at_daily_limit" | "new_account";
 
 export interface FlagInput {
   heavyDays: number;
-  mostPurchasesInADay: number;
   rank: number;
   accountCreatedAt: Date | null;
 }
@@ -46,7 +42,6 @@ export function usageFlags(input: FlagInput, now = new Date()): UsageFlag[] {
   ) {
     flags.push("new_account");
   }
-  if (input.mostPurchasesInADay >= MAX_PURCHASES_PER_DAY) flags.push("max_top_ups");
   return flags;
 }
 

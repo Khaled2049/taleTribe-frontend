@@ -1,13 +1,17 @@
 import type {
   EditorApplyResult,
+  ScenePlan,
   StoryChangeResult,
 } from "@novelsync/assistant-contracts";
 
 export type EditorActionResolution = {
-  decision: "applied" | "rejected" | "revision_requested" | "apply_failed";
+  decision:
+    "applied" | "approved" | "rejected" | "revision_requested" | "apply_failed";
   result?: EditorApplyResult;
   /** Story-change approvals report one outcome per change instead. */
   results?: StoryChangeResult[];
+  /** An approved scene plan, as the writer edited it. */
+  plan?: ScenePlan;
   feedback?: string;
 };
 

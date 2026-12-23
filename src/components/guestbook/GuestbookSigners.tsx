@@ -35,7 +35,12 @@ const GuestbookSigners: React.FC<GuestbookSignersProps> = ({
   const { data } = useGuestbookEntries(ownerId, viewerId);
 
   const signers = useMemo(() => {
-    const entries = data?.pages.flatMap((page) => page.entries) ?? [];
+    const rows = data?.pages.flatMap((page) => page.entries) ?? [];
+    const entries = [
+      ...new Map(rows.map((entry) => [entry.id, entry])).values(),
+    ].sort(
+      (a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0),
+    );
     // The owner is not a discovery: you are already on their page. The viewer
     // is filtered here too so a signed-in reader who has posted does not see
     // themselves suggested — FollowButton would render nothing for that row.

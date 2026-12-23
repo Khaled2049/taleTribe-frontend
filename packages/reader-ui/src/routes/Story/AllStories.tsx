@@ -326,6 +326,7 @@ const AllStories: React.FC = () => {
             <form
               ref={searchRef}
               role="search"
+              data-tour="stories-search"
               className="relative z-30 mb-2"
               onSubmit={(event) => {
                 event.preventDefault();

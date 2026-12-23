@@ -6,7 +6,7 @@ export interface AiUsageSummary {
   daily: { from: string; to: string; days: UsageDay[] };
 }
 
-export type UsageFlag = "at_daily_limit" | "new_account" | "max_top_ups";
+export type UsageFlag = "at_daily_limit" | "new_account";
 
 /** `platform` stops platform-funded AI only; `all` also stops the member's own key. */
 export type AiSuspensionScope = "platform" | "all";
@@ -25,11 +25,9 @@ export interface TopUser {
   failedRequests: number;
   credits: number;
   tokens: number;
-  purchasedCredits: number;
   activeDays: number;
   peakDayRequests: number;
   heavyDays: number;
-  mostPurchasesInADay: number;
   accountCreatedAt: string | null;
   byokConfigured: boolean;
   suspension: AiSuspension | null;
@@ -42,7 +40,6 @@ export interface UserAiUsage {
     from: string;
     to: string;
     days: UsageDay[];
-    purchases: { at: string; credits: number }[];
   };
   balance: { hasBalance: boolean; availableCredits: number };
   dailyLimit: number;

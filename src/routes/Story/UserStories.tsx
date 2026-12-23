@@ -1,3 +1,5 @@
+import { SavedStories } from "@/components/guestbook/DiscoveryCards";
+import { FollowedStories } from "./components/FollowedStories";
 import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -144,6 +146,7 @@ const UserStories = () => {
       targetAudience?: string;
       language?: string;
       copyright?: string;
+      paragraphCommentsOpen?: boolean;
       readerUpdate?: ReaderUpdate;
     },
   ) => {
@@ -421,14 +424,18 @@ const UserStories = () => {
 
           {/* Continue Reading tab */}
           {activeTab === "reading" && (
-            <ContinueReadingList
-              items={recentlyRead}
-              loading={recentlyReadLoading}
-              error={recentlyReadError}
-              onOpen={(storyId) => navigate(`/story/${storyId}`)}
-              onClear={handleClearReadingHistory}
-              onExplore={() => navigate("/stories")}
-            />
+            <>
+              {uid && <SavedStories uid={uid} />}
+              {uid && <FollowedStories uid={uid} />}
+              <ContinueReadingList
+                items={recentlyRead}
+                loading={recentlyReadLoading}
+                error={recentlyReadError}
+                onOpen={(storyId) => navigate(`/story/${storyId}`)}
+                onClear={handleClearReadingHistory}
+                onExplore={() => navigate("/stories")}
+              />
+            </>
           )}
         </div>
       </div>

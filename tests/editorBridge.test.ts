@@ -29,6 +29,7 @@ function fakeEditor(text: string, from = 1, to = 1) {
       return state;
     },
     getText: () => state.doc.textContent,
+    getHTML: () => `<p>${state.doc.textContent}</p>`,
     view: {
       dispatch(transaction: Transaction) {
         state = state.apply(transaction);
@@ -144,6 +145,71 @@ describe("EditorBridgeStore", () => {
       documentVersion: 1,
       persistedRevision: 4,
     });
+  });
+
+  const brave = {
+    chapterId: "chapter-1",
+    baseRevision: 3,
+    baseDocumentVersion: 0,
+    summary: "Tighten it",
+    operations: [
+      {
+        type: "replace" as const,
+        from: 7,
+        to: 12,
+        originalText: "brave",
+        replacementText: "bold",
+      },
+    ],
+  };
+
+  it("hands the checkpoint the chapter before the edit and the edit's own revision", async () => {
+    const fake = fakeEditor("Hello brave world", 7, 12);
+    const bridge = new EditorBridgeStore("story-1");
+    const registration = bridge.register({
+      storyId: "story-1",
+      chapterId: "chapter-1",
+      editor: fake.editor,
+      getChapterTitle: () => "Arrival",
+      getPersistedRevision: () => 3,
+      getDirty: () => false,
+      flushAndWait: async () => 4,
+    });
+    fake.connect(registration.transaction);
+
+    const checkpoint = vi.fn();
+    await bridge.applyProposal(brave, checkpoint);
+
+    expect(checkpoint).toHaveBeenCalledWith({
+      html: "<p>Hello brave world</p>",
+      title: "Arrival",
+      afterRevision: 4,
+    });
+  });
+
+  it("gives no checkpoint when the writer typed before the save finished", async () => {
+    const fake = fakeEditor("Hello brave world", 7, 12);
+    const bridge = new EditorBridgeStore("story-1");
+    const registration = bridge.register({
+      storyId: "story-1",
+      chapterId: "chapter-1",
+      editor: fake.editor,
+      getChapterTitle: () => "Arrival",
+      getPersistedRevision: () => 3,
+      getDirty: () => false,
+      // The writer types while the save is in flight; the queue saves both.
+      flushAndWait: async () => {
+        fake.editor.view.dispatch(fake.editor.state.tr.insertText("Now ", 1));
+        return 5;
+      },
+    });
+    fake.connect(registration.transaction);
+
+    const checkpoint = vi.fn();
+    const result = await bridge.applyProposal(brave, checkpoint);
+
+    expect(result.status).toBe("saved");
+    expect(checkpoint).not.toHaveBeenCalled();
   });
 
   it("reports a flushed buffer as clean even while React dirty state lags", async () => {

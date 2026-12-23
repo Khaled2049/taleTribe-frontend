@@ -3,36 +3,53 @@ import { useState } from "react";
 import { Textarea } from "../ui/textarea.js";
 import { Button } from "../ui/button.js";
 import { Send } from "lucide-react";
+import { isSubmitKey } from "./enterToSubmit.js";
 
 interface CommentInputProps {
   currentUser: ReaderUser;
   onSubmit: (message: string) => Promise<void>;
+  /** For the paragraph panel: Enter posts, and a small Post button. */
+  compact?: boolean;
 }
 
 export const CommentInput: React.FC<CommentInputProps> = ({
   currentUser,
   onSubmit,
+  compact = false,
 }) => {
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser || !message.trim()) return;
+    if (!currentUser || !message.trim() || submitting) return;
 
+    setSubmitting(true);
     try {
       await onSubmit(message.trim());
       setMessage("");
     } catch (error) {
       console.error("Error adding comment:", error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mb-6 p-4 bg-opacity-50 w-full">
+    <form
+      onSubmit={handleSubmit}
+      className={compact ? "mb-4 w-full px-2" : "mb-6 p-4 bg-opacity-50 w-full"}
+    >
       <Textarea
         data-cy="comment-input"
         value={message}
         onChange={(e) => setMessage(e.target.value)}
+        onKeyDown={(e) => {
+          if (compact && isSubmitKey(e)) {
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
+          }
+        }}
         placeholder={
           currentUser ? "Add a comment..." : "Please login to comment"
         }
@@ -47,13 +64,29 @@ export const CommentInput: React.FC<CommentInputProps> = ({
       disabled:bg-gray-100 dark:disabled:bg-gray-800
       disabled:cursor-not-allowed
     `}
-        rows={3}
+        rows={compact ? 2 : 3}
       />
-      {currentUser && (
+      {currentUser && compact && (
+        <div className="mt-2 flex items-center justify-between gap-3 font-ui">
+          <span className="text-xs opacity-60">
+            Enter to post · Shift+Enter for a new line
+          </span>
+          <button
+            data-cy="comment-submit"
+            type="submit"
+            disabled={!message.trim() || submitting}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-current px-3 py-1 text-xs font-medium opacity-80 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <Send size={13} />
+            Post
+          </button>
+        </div>
+      )}
+      {currentUser && !compact && (
         <Button
           data-cy="comment-submit"
           type="submit"
-          disabled={!message.trim()}
+          disabled={!message.trim() || submitting}
           className={`mt-3 w-full py-2 text-lg font-medium flex items-center justify-center gap-2 transition-all duration-200
         ${
           !message.trim()

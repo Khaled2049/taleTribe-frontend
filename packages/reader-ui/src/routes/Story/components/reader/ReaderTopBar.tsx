@@ -26,32 +26,34 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
   onReadAloudToggle,
   readAloudActive = false,
 }) => {
+  // 45px tall with its border. ReaderSkeleton, ReaderContent, the comment panel
+  // and the reader popovers are positioned against that height.
   return (
     <div
       className={`fixed top-0 left-0 w-full z-50 pt-[env(safe-area-inset-top)] ${theme.bg} border-b ${theme.border} shadow-sm transition-colors duration-300`}
     >
-      <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div className="max-w-4xl mx-auto h-11 px-4 flex items-center justify-between">
         <button
           onClick={onBack}
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm ${theme.hover} transition-colors ${theme.text}`}
           aria-label="Back to story details"
         >
-          <ArrowLeft size={20} />
+          <ArrowLeft size={18} />
           <span className="hidden sm:inline">Back</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           {onReadAloudToggle && (
             <div className="relative group">
               <button
                 onClick={onReadAloudToggle}
-                className={`p-2 rounded-lg ${theme.hover} transition-colors ${
+                className={`p-1.5 rounded-lg ${theme.hover} transition-colors ${
                   readAloudActive ? "text-blue-500" : theme.text
                 }`}
                 aria-label="Read aloud (experimental)"
                 aria-pressed={readAloudActive}
               >
-                <Headphones size={20} />
+                <Headphones size={18} />
               </button>
               <span
                 role="tooltip"
@@ -63,17 +65,18 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
           )}
           <button
             onClick={onSearchToggle}
-            className={`p-2 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
+            className={`p-1.5 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
             aria-label="Search"
           >
-            <Search size={20} />
+            <Search size={18} />
           </button>
           <button
             onClick={onSettingsToggle}
-            className={`p-2 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
+            data-tour="reader-settings"
+            className={`p-1.5 rounded-lg ${theme.hover} transition-colors ${theme.text}`}
             aria-label="Settings"
           >
-            <Settings size={20} />
+            <Settings size={18} />
           </button>
         </div>
       </div>

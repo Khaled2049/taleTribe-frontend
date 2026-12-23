@@ -1,3 +1,4 @@
+import { ReviewButton } from "@/components/reviews/ReviewEditor";
 import { useGuestbookMutations } from "@/hooks/queries/useGuestbookMutations";
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader } from "lucide-react";
@@ -17,9 +18,13 @@ import {
   normalizePolicy,
   wallClosedReason,
 } from "@/lib/guestbookPolicy";
-import { useGuestbookEntries } from "@/hooks/queries/useGuestbookQueries";
+import {
+  useGuestbookEntries,
+  type NoteFilter,
+} from "@/hooks/queries/useGuestbookQueries";
 
 interface GuestbookProps {
+  preview?: boolean;
   ownerId: string;
   viewerId: string | null;
   currentUser: IUser | null;
@@ -36,23 +41,12 @@ const Guestbook: React.FC<GuestbookProps> = ({
   currentUser,
   guestbookPolicy,
   ownerUsername,
+  preview,
   onEntryCountChange,
 }) => {
+  const [kind, setKind] = useState<NoteFilter>();
   const [isSigning, setIsSigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Both sides of the relationship come off the viewer's own user document —
-  // the owner's is unreadable. This only decides whether to render the form;
-  // firestore.rules decides whether the write lands.
-  const policy = normalizePolicy(guestbookPolicy);
-  const canPost = canPostOnWall({
-    policy,
-    ownerId,
-    viewerId,
-    viewerFollowing: currentUser?.following ?? [],
-    viewerFollowers: currentUser?.followers ?? [],
-  });
-  const closedReason = canPost ? "" : wallClosedReason(policy, ownerUsername);
 
   const {
     data,
@@ -64,14 +58,33 @@ const Guestbook: React.FC<GuestbookProps> = ({
     fetchNextPage,
     hasNextPage,
     refetch,
-  } = useGuestbookEntries(ownerId, viewerId);
+  } = useGuestbookEntries(ownerId, viewerId, kind);
+
+  const policy = normalizePolicy(guestbookPolicy);
+  const blocked = data?.pages[0]?.viewerBlocked;
+  const canPost =
+    !blocked &&
+    canPostOnWall({
+      policy,
+      ownerId,
+      viewerId,
+      viewerFollowing: currentUser?.following ?? [],
+      viewerFollowers: currentUser?.followers ?? [],
+    });
+  const closedReason = blocked
+    ? "You cannot post on this guestbook."
+    : canPost
+      ? ""
+      : wallClosedReason(policy, ownerUsername);
 
   const mutations = useGuestbookMutations(viewerId);
 
-  const entries = useMemo(
-    () => data?.pages.flatMap((p) => p.entries) ?? [],
-    [data],
-  );
+  const pinnedId = data?.pages[0]?.pinnedId;
+  const entries = useMemo(() => {
+    const rows = data?.pages.flatMap((page) => page.entries) ?? [];
+    const pin = pinnedId && rows.find((row) => row.id === pinnedId);
+    return pin ? [pin, ...rows.filter((row) => row.id !== pinnedId)] : rows;
+  }, [data, pinnedId]);
   // A fresh object every render would re-render each context reader, memoized
   // or not.
   const policyContext = useMemo(
@@ -98,10 +111,13 @@ const Guestbook: React.FC<GuestbookProps> = ({
   }, [inView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   useEffect(() => {
-    if (totalCount !== undefined) onEntryCountChange?.(totalCount);
-  }, [totalCount, onEntryCountChange]);
+    if (!kind && totalCount !== undefined) onEntryCountChange?.(totalCount);
+  }, [kind, totalCount, onEntryCountChange]);
 
-  const handleSign = async (content: string) => {
+  const handleSign = async (
+    content: string,
+    options: Pick<IGuestbookEntry, "story" | "spoiler" | "kind">,
+  ) => {
     if (!currentUser) return;
 
     setIsSigning(true);
@@ -113,6 +129,7 @@ const Guestbook: React.FC<GuestbookProps> = ({
       ownerId,
       ownerUsername,
       content,
+      ...options,
       createdAt: new Date(),
       authorUsername: currentUser.username || "unknown",
       authorId: currentUser.uid,
@@ -124,6 +141,7 @@ const Guestbook: React.FC<GuestbookProps> = ({
 
     try {
       await mutations.createEntry(optimisticEntry);
+      if (kind && kind !== options.kind) setKind(undefined);
     } catch (err) {
       console.error("Error signing guestbook:", err);
       setError(
@@ -132,6 +150,7 @@ const Guestbook: React.FC<GuestbookProps> = ({
           "Failed to sign the guestbook. Please try again.",
         ),
       );
+      throw err;
     } finally {
       setIsSigning(false);
     }
@@ -140,8 +159,29 @@ const Guestbook: React.FC<GuestbookProps> = ({
   return (
     <GuestbookPolicyContext.Provider value={policyContext}>
       <section>
+        {preview && policy !== "nobody" && (
+          <div inert className="pointer-events-none">
+            <SignGuestbookForm
+              ownerId={ownerId}
+              ownerUsername={ownerUsername}
+              onSubmit={async () => {}}
+            />
+          </div>
+        )}
+        {preview && policy !== "everyone" && (
+          <p className="mb-5 font-ui text-sm text-ns-ink-muted">
+            {wallClosedReason(policy, ownerUsername)}
+          </p>
+        )}
+        {!preview && (
+          <div className="mb-4 text-ns-accent text-sm font-ui">
+            <ReviewButton ownerId={ownerId} />
+          </div>
+        )}
         {currentUser && canPost && (
           <SignGuestbookForm
+            key={ownerId}
+            ownerId={ownerId}
             ownerUsername={ownerUsername}
             onSubmit={handleSign}
             isLoading={isSigning}
@@ -173,41 +213,73 @@ const Guestbook: React.FC<GuestbookProps> = ({
           </div>
         )}
 
+        <div
+          role="group"
+          aria-label="Filter guestbook entries"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4 text-sm font-ui text-ns-ink-secondary"
+        >
+          {([undefined, "question", "appreciation", "review"] as const).map(
+            (value) => (
+              <button
+                key={value ?? "all"}
+                aria-pressed={kind === value}
+                className="py-1 aria-pressed:text-ns-accent aria-pressed:underline underline-offset-4"
+                onClick={() => setKind(value)}
+              >
+                {value === "question"
+                  ? "Questions"
+                  : value === "appreciation"
+                    ? "Appreciation"
+                    : value === "review"
+                      ? "Reviews"
+                      : "All"}
+              </button>
+            ),
+          )}
+          <span className="ml-auto">
+            <FeedRefreshButton
+              onRefresh={() => refetch()}
+              isRefreshing={isRefetching && !isFetchingNextPage}
+            />
+          </span>
+        </div>
         {view === "loading" ? (
           <WallFeedSkeleton />
         ) : view === "error" ? null : view === "empty" ? (
           <div className="text-center py-16">
             <p className="font-heading text-title font-light text-ns-ink-muted mb-1">
-              Guestbook is empty
+              {kind === "question"
+                ? "No questions yet"
+                : kind === "appreciation"
+                  ? "No appreciation notes yet"
+                  : kind === "review"
+                    ? "No shared reviews yet"
+                    : "No notes yet"}
             </p>
             <p className="font-ui text-sm text-ns-ink-muted">
-              {!currentUser
-                ? "Sign in to leave the first entry."
-                : canPost
-                  ? "Be the first to sign it."
-                  : closedReason}
+              {kind === "review"
+                ? "Reviews shared with this guestbook appear here."
+                : preview
+                  ? "Visitors can start a conversation here."
+                  : !currentUser
+                    ? "Sign in to leave a note."
+                    : canPost
+                      ? kind === "question"
+                        ? "Ask about a character or a choice the author made."
+                        : "Which moment in a story stayed with you?"
+                      : closedReason}
             </p>
           </div>
         ) : (
           <div>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <span className="font-ui text-[11px] font-bold tracking-[0.14em] uppercase text-ns-ink-muted whitespace-nowrap">
-                Guestbook entries
-              </span>
-              <span className="flex-1 h-px bg-ns-border" />
-              <FeedRefreshButton
-                onRefresh={() => refetch()}
-                isRefreshing={isRefetching && !isFetchingNextPage}
-              />
-            </div>
-
-            <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col">
               {entries.map((entry) => (
                 <WallPostCard
                   key={entry.id}
                   entry={entry}
+                  pinned={entry.id === pinnedId}
                   currentUser={currentUser}
-                  contextLineOverride={`left a note on ${ownerUsername}'s page`}
+                  contextLineOverride={`${entry.review ? "shared a review" : entry.kind === "question" ? "asked a question" : entry.kind === "appreciation" ? "left appreciation" : "left a note"} on ${ownerUsername}'s page`}
                 />
               ))}
             </div>

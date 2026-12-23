@@ -5,6 +5,8 @@ import {
   type AssistantEvent,
   type EditorContext,
   type AssistantContinuation,
+  type RunMode,
+  type EditMode,
 } from "@novelsync/assistant-contracts";
 import {
   assistantFailureForResponse,
@@ -17,6 +19,10 @@ export type AssistantTransportDependencies = {
   fetcher?: typeof fetch;
   createClientMessageId?: () => string;
   getThreadId?: () => Promise<string>;
+  /** The model for this run, "provider/model"; undefined for the default. */
+  getModel?: () => string | undefined;
+  /** The thread's permission mode; undefined asks, as before. */
+  getEditMode?: () => EditMode | undefined;
   prepareEditorContext?: (
     mode: "send" | "continuation",
   ) => Promise<EditorContext | null>;
@@ -25,7 +31,7 @@ export type AssistantTransportDependencies = {
 export type AssistantRunOptions = {
   continuation?: AssistantContinuation;
   /** Convene the Writers' Room for this message. */
-  mode?: "room";
+  mode?: RunMode;
 };
 
 const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
@@ -141,6 +147,8 @@ export async function* streamAssistantRun(
         editorContext: editorContext ?? undefined,
         continuation: options.continuation,
         mode: options.mode,
+        model: dependencies.getModel?.(),
+        editMode: dependencies.getEditMode?.(),
       }),
     ),
     signal,

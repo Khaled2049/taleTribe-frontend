@@ -49,6 +49,7 @@ type MetadataEdits = Partial<
     | "language"
     | "copyright"
     | "tags"
+    | "paragraphCommentsOpen"
   >
 >;
 

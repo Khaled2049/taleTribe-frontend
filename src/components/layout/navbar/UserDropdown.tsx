@@ -17,6 +17,7 @@ import {
   Loader2,
   ArrowRight,
   Moon,
+  Settings,
   Sun,
 } from "lucide-react";
 import { IUser } from "../../../types/IUser";
@@ -118,6 +119,13 @@ const UserDropdown = ({
       to: "/user-stories",
       onClick: onClose,
       prefetch: () => prefetchUserStories(user.uid),
+    },
+    {
+      icon: Settings,
+      label: "Settings",
+      to: "/settings",
+      onClick: onClose,
+      prefetch: undefined,
     },
     {
       icon: Shield,

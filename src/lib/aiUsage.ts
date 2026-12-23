@@ -7,7 +7,6 @@ export interface UsageDay {
   credits: number;
   promptTokens: number;
   completionTokens: number;
-  purchasedCredits: number;
   activeUsers: number;
 }
 
@@ -61,7 +60,6 @@ export function summarize(days: UsageDay[]) {
     byokRequests: total((d) => d.byokRequests),
     credits: total((d) => d.credits),
     tokens: total((d) => d.promptTokens + d.completionTokens),
-    purchasedCredits: total((d) => d.purchasedCredits),
     unknownUsageRequests: total((d) => d.unknownUsageRequests),
     failureRate: platformRequests ? failedRequests / platformRequests : null,
   };

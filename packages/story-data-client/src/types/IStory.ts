@@ -62,6 +62,8 @@ export interface Story {
   nextChapterOn?: string;
   readerNote?: string;
   readerNoteUpdatedAt?: Date;
+  /** Whether readers may start new paragraph comments; absent means unknown. */
+  paragraphCommentsOpen?: boolean;
 }
 
 export interface StoryMetadata {

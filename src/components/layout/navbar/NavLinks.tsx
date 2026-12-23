@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuthContext } from "@/contexts/AuthContext";
+import { tourAnchor } from "@/lib/tour/anchors";
 import { matchesSection, sections } from "./sections";
 
 interface NavLinksProps {
@@ -26,6 +27,7 @@ const NavLinks = ({ className = "", onLinkClick }: NavLinksProps) => {
             onFocus={link.prefetch}
             onTouchStart={link.prefetch}
             aria-current={active ? "page" : undefined}
+            {...(link.tour && tourAnchor(link.tour))}
             className={`
               relative inline-flex items-center gap-1.5 font-ui text-sm font-medium no-underline whitespace-nowrap
               transition-colors duration-200

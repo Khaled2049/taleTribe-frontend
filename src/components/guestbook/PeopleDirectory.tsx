@@ -24,6 +24,7 @@ import YourCircle from "./YourCircle";
 import RecentFollowers from "./RecentFollowers";
 import GuestbookTabs from "./GuestbookTabs";
 import FollowingSidebar, { FollowingDrawer } from "./FollowingSidebar";
+import { tourAnchor } from "@/lib/tour/anchors";
 
 const NEW_THRESHOLD_MS = 7 * 24 * 60 * 60 * 1000;
 const isNew = (p: PublicProfile) =>
@@ -190,12 +191,14 @@ const PeopleDirectory: React.FC = () => {
           </div>
 
           <div className="min-w-0 flex flex-col gap-[22px]">
-            <SearchField
-              value={term}
-              onChange={setTerm}
-              placeholder="Search members, or a story they wrote…"
-              ariaLabel="Search people by username"
-            />
+            <div {...tourAnchor("people-search")}>
+              <SearchField
+                value={term}
+                onChange={setTerm}
+                placeholder="Search members, or a story they wrote…"
+                ariaLabel="Search people by username"
+              />
+            </div>
 
             {!searching && (
               <PeopleSegments

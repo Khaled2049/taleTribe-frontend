@@ -3,8 +3,8 @@
  *
  * `callAgent` is the generation path (`POST /agent/execute`, 5-minute ceiling,
  * verbose logging because an LLM call is the expensive thing in the request).
- * `callAgentPath` is for the cheap non-generation endpoints — credit balance and
- * top-up — and holds a 30-second timeout for that reason.
+ * `callAgentPath` is for the cheap non-generation endpoints, such as the credit
+ * balance, and holds a 30-second timeout for that reason.
  *
  * Retries live in `agentRetry.ts`; nothing outside it should call `callAgent`.
  */

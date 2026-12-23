@@ -5,8 +5,9 @@ export interface CreditBalance {
 }
 
 /**
- * Platform AI credit balance + top-up. The authenticated user is resolved
- * server-side from the Firebase ID token, so these calls take no user id.
+ * Platform AI credit balance. The authenticated user is resolved server-side
+ * from the Firebase ID token, so the call takes no user id. Credits come only
+ * from the free starting grant; nothing in the app adds them.
  */
 class CreditService {
   async getBalance(): Promise<CreditBalance> {
@@ -17,17 +18,6 @@ class CreditService {
       throw new Error(
         getApiErrorMessage(error, "Failed to load credit balance"),
       );
-    }
-  }
-
-  async purchaseCredits(credits: number): Promise<CreditBalance> {
-    try {
-      const { data } = await api.post<CreditBalance>("/purchaseCredits", {
-        credits,
-      });
-      return data;
-    } catch (error) {
-      throw new Error(getApiErrorMessage(error, "Failed to purchase credits"));
     }
   }
 }

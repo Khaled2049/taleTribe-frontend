@@ -1,3 +1,4 @@
+import type { Story } from "@novelsync/story-data-client";
 import {
   createContext,
   useContext,
@@ -76,9 +77,13 @@ export interface ReaderEnvironment {
   recommendations?: RecommendationTransport;
   Metadata?: ComponentType<ReaderMetadata>;
   DiscoveryHeader?: ComponentType<DiscoveryHeaderProps>;
+  StoryReviews?: ComponentType<{ story: Story }>;
+  StoryEnding?: ComponentType<{ story: Story }>;
   AuthorSupport?: ComponentType<AuthorSupportProps>;
   /** Keep this hook implementation fixed for the lifetime of the provider. */
   readAloud?: ReadAloudHook;
+  /** Sends a signed-out reader to sign in; without it the reader only says so. */
+  requestSignIn?: () => void;
 }
 
 const ReaderContext = createContext<ReaderEnvironment | null>(null);

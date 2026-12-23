@@ -2,12 +2,24 @@ import api, { getApiErrorMessage } from "./index";
 
 export type AiProvider = "gemini" | "anthropic" | "openai";
 
+export interface AiModelPricing {
+  input_pico_usd_per_token: number;
+  output_pico_usd_per_token: number;
+}
+
 export interface AiModelCatalogItem {
   id: string;
   label: string;
-  description: string;
+  description?: string;
   tier: string;
   capabilities: string[];
+  /** Offered to platform-credit users. */
+  platform?: boolean;
+  /** Offered, priced, and the platform holds a key for its provider. */
+  available?: boolean;
+  pricing?: AiModelPricing | null;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
 }
 
 export interface AiProviderCatalogItem {
@@ -21,6 +33,12 @@ export interface AiProviderCatalogItem {
 export interface AiProviderCatalog {
   version: number;
   providers: AiProviderCatalogItem[];
+  /** Model ids are "provider/model". */
+  platform?: {
+    default: string | null;
+    routes: Record<string, string>;
+    mock: boolean;
+  };
 }
 
 export interface AiSettingsSummary {

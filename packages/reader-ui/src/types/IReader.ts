@@ -33,6 +33,8 @@ export interface ReaderSettings {
   ttsVoice: TtsVoiceId;
   /** Speaking speed multiplier (0.5–2.0). */
   ttsSpeed: number;
+  /** Paragraph comment bubbles; a store persisted before it read undefined, meaning on. */
+  showParagraphComments?: boolean;
 }
 
 export interface WordDefinition {
@@ -93,6 +95,8 @@ export interface ChapterBlock {
   spans?: FormatSpan[];
   /** Set only where the writer overrode the reader's own alignment. */
   align?: "center" | "right";
+  /** Position among commentable paragraphs; absent on other blocks. */
+  paragraphIndex?: number;
   items?: { text: string; start: number; end: number; spans?: FormatSpan[] }[];
   imgSrc?: string;
   imgAlt?: string;

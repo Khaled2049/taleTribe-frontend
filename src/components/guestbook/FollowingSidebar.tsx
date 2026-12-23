@@ -38,11 +38,7 @@ const Avatar: React.FC<{ username: string; size: string }> = ({
 );
 
 const SectionLabel: React.FC<{ className?: string }> = ({ className = "" }) => (
-  <span
-    className={`font-ui text-[11px] tracking-[1.5px] uppercase text-ns-ink-muted ${className}`}
-  >
-    Following
-  </span>
+  <h2 className={`font-heading text-xl text-ns-ink ${className}`}>Following</h2>
 );
 
 /**
@@ -64,11 +60,11 @@ const FollowingSidebar: React.FC<FollowingProps> = ({
   return (
     <aside className="hidden lg:block w-56 shrink-0">
       <div className="sticky top-20">
-        <div className="flex items-baseline justify-between h-9 mb-2 px-3 border-b border-ns-border">
+        <div className="mb-2 flex items-baseline justify-between px-3">
           <SectionLabel />
           <Link
             to="/guestbook/people"
-            className="font-ui text-xs font-semibold text-ns-accent no-underline hover:underline"
+            className="font-ui text-xs font-medium text-ns-ink-muted no-underline hover:text-ns-accent"
           >
             Manage
           </Link>
@@ -118,24 +114,6 @@ const FollowingSidebar: React.FC<FollowingProps> = ({
               );
             })}
           </nav>
-        )}
-
-        {following.length > 0 && (
-          <div className="mt-[26px] border border-ns-border rounded-ns-lg bg-ns-surface px-[15px] py-3.5">
-            <div className="font-heading text-[17px] text-ns-ink mb-1">
-              Quiet week?
-            </div>
-            <p className="font-body text-[13px] leading-relaxed text-ns-ink-secondary">
-              Your wall only shows people you follow. Find more writers in{" "}
-              <Link
-                to="/guestbook/people"
-                className="text-ns-accent no-underline hover:underline"
-              >
-                People
-              </Link>
-              .
-            </p>
-          </div>
         )}
       </div>
     </aside>

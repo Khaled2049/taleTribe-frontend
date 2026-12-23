@@ -3,6 +3,8 @@ import { sections } from "./components/layout/navbar/sections";
 import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
+import { TourHost } from "./components/tour/TourHost";
+import { tourEnabled } from "./lib/tour/flag";
 
 export const NavbarWrapper = () => {
   const location = useLocation();
@@ -23,6 +25,8 @@ export const NavbarWrapper = () => {
 
   const isEditorPage = location.pathname.startsWith("/create");
   const isReaderPage = location.pathname.startsWith("/story");
+  // The chapter reader has its own top bar in place of the site navbar.
+  const isChapterReader = /^\/story\/[^/]+\/read(\/|$)/.test(location.pathname);
   const isPublicHome = location.pathname === "/";
   const isAuthPage =
     location.pathname.startsWith("/sign-in") ||
@@ -33,7 +37,7 @@ export const NavbarWrapper = () => {
     <div className="h-screen flex flex-col overflow-hidden bg-ns-bg">
       {/* Editor is a focused, full-height workspace — hide the navbar there and
           let users navigate away with the browser back button. */}
-      {!isEditorPage && <Navbar />}
+      {!isEditorPage && !isChapterReader && <Navbar />}
 
       {showLoader && (
         <div role="status" className="flex flex-1 items-center justify-center">
@@ -58,6 +62,8 @@ export const NavbarWrapper = () => {
       {!isEditorPage && !isReaderPage && !isPublicHome && !showLoader && (
         <Footer />
       )}
+
+      {tourEnabled && <TourHost />}
     </div>
   );
 };

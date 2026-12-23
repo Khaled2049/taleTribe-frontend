@@ -32,6 +32,7 @@ interface ApiStory {
   nextChapterOn?: string;
   readerNote?: string;
   readerNoteUpdatedAt?: string;
+  paragraphCommentsOpen?: boolean;
 }
 
 /** Unknown or missing reads as undefined, which an update sends as "keep the stored value". */
@@ -51,6 +52,7 @@ export const readerUpdateFields = (api: {
   nextChapterOn?: string;
   readerNote?: string;
   readerNoteUpdatedAt?: string;
+  paragraphCommentsOpen?: boolean;
 }) => ({
   completionStatus: toCompletionStatus(api.completionStatus),
   nextChapterOn: api.nextChapterOn || undefined,
@@ -58,6 +60,7 @@ export const readerUpdateFields = (api: {
   readerNoteUpdatedAt: api.readerNoteUpdatedAt
     ? new Date(api.readerNoteUpdatedAt)
     : undefined,
+  paragraphCommentsOpen: api.paragraphCommentsOpen,
 });
 
 /**
@@ -250,6 +253,9 @@ export class StoryWorkspaceRepo {
           ...(story.paragraphStyle
             ? { paragraphStyle: story.paragraphStyle }
             : {}),
+          ...(story.paragraphCommentsOpen === undefined
+            ? {}
+            : { paragraphCommentsOpen: story.paragraphCommentsOpen }),
         },
         revision,
       ),

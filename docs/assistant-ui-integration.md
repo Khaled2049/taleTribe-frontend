@@ -339,7 +339,8 @@ limit, but it must never enforce billing or authorization.
 ### Existing controls to preserve
 
 - `INITIAL_CREDITS`
-- `TOKENS_PER_CREDIT`
+- `CREDIT_MICRO_USD` (credits are money: each model is billed at its own
+  per-token price from creditProxy's generated price snapshot)
 - `PLATFORM_DAILY_REQUEST_LIMIT`
 - `MAX_REQUESTS_PER_MINUTE_PER_USER`
 - `MAX_PROMPT_CHARS`

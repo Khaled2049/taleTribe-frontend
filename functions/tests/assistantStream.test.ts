@@ -103,3 +103,54 @@ test("gateway preserves an unsupported-version conflict with a safe code", async
     server.close();
   }
 });
+
+function captureResponse() {
+  const captured: { status?: number; body?: unknown } = {};
+  const res = {
+    destroyed: false,
+    writableEnded: false,
+    headersSent: false,
+    once() {},
+    off() {},
+    status(code: number) {
+      captured.status = code;
+      return res;
+    },
+    json(body: unknown) {
+      captured.body = body;
+      return res;
+    },
+  };
+  return { res: res as unknown as Response, captured };
+}
+
+test("a model refusal crosses the gateway as its code, other 400s do not", async () => {
+  const refused = captureResponse();
+  await relayAssistantStream(
+    refused.res,
+    async () =>
+      new globalThis.Response(
+        JSON.stringify({
+          detail: { code: "model_not_available", message: "ignored text" },
+        }),
+        { status: 400 },
+      ),
+  );
+  assert.equal(refused.captured.status, 400);
+  assert.deepEqual(refused.captured.body, {
+    error: { code: "model_not_available" },
+  });
+
+  const other = captureResponse();
+  await relayAssistantStream(
+    other.res,
+    async () =>
+      new globalThis.Response(JSON.stringify({ detail: "secret upstream" }), {
+        status: 400,
+      }),
+  );
+  assert.equal(other.captured.status, 502);
+  assert.deepEqual(other.captured.body, {
+    error: { code: "provider_unavailable" },
+  });
+});

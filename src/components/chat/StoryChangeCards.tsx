@@ -18,7 +18,13 @@ import {
   type StoryChange,
   type StoryChangeFields,
 } from "@novelsync/assistant-contracts";
-import { storyWorldbuildingRepo } from "@novelsync/story-data-client";
+import {
+  storyMemoryRepo,
+  storyWorldbuildingRepo,
+  type CheckpointItem,
+  type StoryMemorySection,
+} from "@novelsync/story-data-client";
+import { MEMORY_SECTION_LABELS, memoryQueryKey } from "@/lib/storyMemory";
 import { useCharacters } from "@/hooks/queries/useCharacterQueries";
 import { usePlaces } from "@/hooks/queries/usePlaceQueries";
 import { usePlots } from "@/hooks/queries/usePlotQueries";
@@ -55,6 +61,7 @@ const KIND_LABEL = {
   place: "place",
   plot: "plot line",
   event: "plot event",
+  memory: "story memory entry",
 } as const;
 
 const FIELD_LABEL: Record<keyof StoryChangeFields, string> = {
@@ -78,6 +85,8 @@ const FIELD_LABEL: Record<keyof StoryChangeFields, string> = {
   locationId: "Location",
   notes: "Notes",
   chapter: "Chapter",
+  text: "Remember",
+  section: "Section",
 };
 
 function useAction(
@@ -109,6 +118,9 @@ function display(
   }
   if (field === "locationId") {
     return snapshot.places?.find((x) => x.id === value)?.name ?? "Unknown";
+  }
+  if (field === "section") {
+    return MEMORY_SECTION_LABELS[value as StoryMemorySection] ?? String(value);
   }
   return String(value).replace(/_/g, " ");
 }
@@ -165,9 +177,11 @@ function ChangeRow({
       <p className="font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-ns-gold">
         {create ? "New" : "Update"} {KIND_LABEL[changeKind(change)]}
       </p>
-      <p className="mt-0.5 font-heading text-sm font-semibold text-ns-ink">
-        {change.label}
-      </p>
+      {changeKind(change) !== "memory" && (
+        <p className="mt-0.5 font-heading text-sm font-semibold text-ns-ink">
+          {change.label}
+        </p>
+      )}
       <dl className="mt-2 space-y-2">
         {fields.map((field) => {
           if (field === "chapter") {
@@ -252,15 +266,22 @@ export function ApplyStoryChangesCard({
   respondToApproval,
   storyId,
   ledger,
+  recordCheckpoint,
 }: ToolCallMessagePartProps & {
   storyId: string | undefined;
   ledger: EditorActionLedger | undefined;
+  recordCheckpoint?: (
+    messageKey: string,
+    approvalId: string,
+    items: CheckpointItem[],
+  ) => void;
 }) {
   const queryClient = useQueryClient();
   const { isOnline } = useNetworkStatus();
   const { user } = useAuthContext();
   const messageContent = useAuiState((state) => state.message.content);
   const isLastMessage = useAuiState((state) => state.message.isLast);
+  const messageKey = useAuiState((state) => state.message.id);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
   const approvalId = approval?.id;
@@ -280,6 +301,12 @@ export function ApplyStoryChangesCard({
   const characters = characterQuery.data;
   const places = placeQuery.data;
   const plots = plotQuery.data;
+  const memoryQuery = useQuery({
+    queryKey: memoryQueryKey(storyId ?? ""),
+    queryFn: ({ signal }) => storyMemoryRepo.get(storyId!, signal),
+    enabled: !!storyId,
+  });
+  const memory = memoryQuery.data?.entries;
   const chapterQuery = useQuery({
     ...workspaceChapterIndexQuery(user?.uid ?? "", storyId ?? ""),
     enabled: !!user?.uid && !!storyId,
@@ -289,13 +316,16 @@ export function ApplyStoryChangesCard({
     [chapterQuery.data],
   );
   // Accepting before these load would mean approving without the before-values.
-  const loaded = Boolean(characters && places && plots);
+  const loaded = Boolean(characters && places && plots && memory);
   const loadFailed =
     !loaded &&
-    (characterQuery.isError || placeQuery.isError || plotQuery.isError);
+    (characterQuery.isError ||
+      placeQuery.isError ||
+      plotQuery.isError ||
+      memoryQuery.isError);
   const snapshot = useMemo<StorySnapshot>(
-    () => ({ characters, places, plots }),
-    [characters, places, plots],
+    () => ({ characters, places, plots, memory }),
+    [characters, places, plots, memory],
   );
 
   const decided =
@@ -322,6 +352,7 @@ export function ApplyStoryChangesCard({
       queryKeys.characters.byStory(storyId),
       queryKeys.places.byStory(storyId),
       queryKeys.plots.byStory(storyId),
+      memoryQueryKey(storyId),
     ]) {
       void queryClient.invalidateQueries({ queryKey: key });
     }
@@ -352,12 +383,19 @@ export function ApplyStoryChangesCard({
     if (!storyId || !ledger || !approvalId || !proposal || !canApply) return;
     if (!ledger.beginApply(approvalId)) return;
     const queue = eventSaveQueueFor(queryClient, storyId);
+    const written: CheckpointItem[] = [];
     const results = await applyStoryChanges(
       storyId,
       proposal,
       storyWorldbuildingRepo,
-      { hasUnsavedEdit: (eventId) => queue.local(eventId) !== null },
+      {
+        hasUnsavedEdit: (eventId) => queue.local(eventId) !== null,
+        memory: storyMemoryRepo,
+        record: (item) => written.push(item),
+      },
     );
+    // Even a partial apply is recorded, so what did land can be rewound.
+    recordCheckpoint?.(messageKey, approvalId, written);
     refresh();
     const saved = allApplied(results);
     ledger.resolve(approvalId, {
@@ -378,8 +416,10 @@ export function ApplyStoryChangesCard({
     approvalId,
     canApply,
     ledger,
+    messageKey,
     proposal,
     queryClient,
+    recordCheckpoint,
     refresh,
     respondToApproval,
     storyId,

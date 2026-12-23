@@ -9,6 +9,7 @@ import { validateImageFile } from "@/utils/imageUpload";
 import { saveAiSettings, validateAiKey } from "@/cloudFunctions/aiSettings";
 import { PROVIDERS, MODELS, type ProviderKey } from "@/config/aiProviders";
 import { AI_SETTINGS_COPY, PLATFORM_AI_DAILY_LIMIT } from "@/config/aiQuota";
+import { tourUrl } from "@/lib/tour/tours";
 
 const INPUT_CLASS = `w-full px-4 py-3
  bg-ns-surface text-ns-ink
@@ -225,13 +226,13 @@ const CompleteSignup: React.FC = () => {
       setKeySave("saved");
       setApiKey("");
       // Brief confirmation, then finish.
-      setTimeout(() => navigate("/guestbook"), 900);
+      setTimeout(() => navigate(tourUrl("site")), 900);
     } catch {
       setKeySave("error");
     }
   };
 
-  const finish = () => navigate("/guestbook");
+  const finish = () => navigate(tourUrl("site"));
 
   const handleWalletConnect = async () => {
     try {

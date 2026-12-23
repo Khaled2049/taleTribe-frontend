@@ -160,6 +160,9 @@ jobs:
           # Repository variable override provides a no-revert rollback switch.
           VITE_ASSISTANT_UI_ENABLED: ${{ vars.VITE_ASSISTANT_UI_ENABLED || 'true' }}
           VITE_ASSISTANT_EDITOR_ACTIONS_ENABLED: ${{ vars.VITE_ASSISTANT_EDITOR_ACTIONS_ENABLED || 'true' }}
+          # Onboarding tour: off until the repository variable is set to 'true'.
+          VITE_ENABLE_PRODUCT_TOUR: ${{ vars.VITE_ENABLE_PRODUCT_TOUR || 'false' }}
+          VITE_TOUR_SAMPLE_STORY_ID: ${{ vars.VITE_TOUR_SAMPLE_STORY_ID }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}

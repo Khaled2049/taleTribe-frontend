@@ -100,6 +100,18 @@ manifest, lockfile, vendored tarball, source commit and checksum were updated
 together, and the independent mobile install/build check passed. Retain the
 0.1.0 reader artifact for rollback.
 
+Paragraph comments upgrade `@novelsync/story-data-client` and
+`@novelsync/reader-ui` to **0.2.0**. The reader calls the paragraph comment
+endpoints through the story-data client itself, so a consumer needs no new
+wiring; `ReaderEnvironment.requestSignIn` is optional and sends a signed-out
+reader who wants to comment to sign in.
+
+`@novelsync/reader-ui` **0.2.1** adds `data-tour` attributes that the web
+app's onboarding tour points at (search, chapter title, paragraph comment
+bubbles, reader settings). They are inert markup, so mobile
+can stay on 0.2.0 until its next upgrade. The ids are KEEP IN SYNC with the
+app's `src/lib/tour/anchors.ts`; removing one breaks a tour step.
+
 A configured private npm-compatible registry can replace artifact distribution
 later. Use a CI secret for its token and app-owned `.npmrc` configuration; never
 commit credentials. Do not publish to the public npm registry by default. Chunk 3

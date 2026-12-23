@@ -5,6 +5,8 @@ interface FeedRefreshButtonProps {
   onRefresh: () => void;
   isRefreshing: boolean;
   className?: string;
+  /** Icon only; the label stays for screen readers and as a tooltip. */
+  compact?: boolean;
 }
 
 /**
@@ -15,19 +17,27 @@ export const FeedRefreshButton: React.FC<FeedRefreshButtonProps> = ({
   onRefresh,
   isRefreshing,
   className = "",
+  compact = false,
 }) => (
   <button
     type="button"
     onClick={onRefresh}
     disabled={isRefreshing}
-    className={`inline-flex items-center gap-1.5 font-ui text-[12.5px] font-semibold text-ns-ink-muted hover:text-ns-ink transition-colors disabled:hover:text-ns-ink-muted ${className}`}
+    title={compact ? "Refresh" : undefined}
+    className={
+      compact
+        ? `grid h-8 w-8 place-items-center rounded-full text-ns-ink-muted transition-colors hover:bg-ns-surface hover:text-ns-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ns-ring)] ${className}`
+        : `inline-flex items-center gap-1.5 font-ui text-[12.5px] font-semibold text-ns-ink-muted hover:text-ns-ink transition-colors disabled:hover:text-ns-ink-muted ${className}`
+    }
   >
     <RefreshCw
       size={13}
       className={isRefreshing ? "animate-spin" : undefined}
       aria-hidden="true"
     />
-    <span aria-live="polite">{isRefreshing ? "Updating…" : "Refresh"}</span>
+    <span aria-live="polite" className={compact ? "sr-only" : undefined}>
+      {isRefreshing ? "Updating…" : "Refresh"}
+    </span>
   </button>
 );
 

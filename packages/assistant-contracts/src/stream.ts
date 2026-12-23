@@ -125,6 +125,8 @@ export type ProjectedApproval = {
 
 export type RunUsage = {
   promptTokens: number;
+  /** The last model call's prompt: how full the context was, where the sum is not. */
+  lastPromptTokens: number;
   completionTokens: number;
   credits: number;
   modelCalls: number;
@@ -174,6 +176,7 @@ export function emptyRunState(): RunState {
     references: [],
     usage: {
       promptTokens: 0,
+      lastPromptTokens: 0,
       completionTokens: 0,
       credits: 0,
       modelCalls: 0,
@@ -294,6 +297,7 @@ export function applyEvent(state: RunState, event: AssistantEvent): RunState {
         ...state,
         usage: {
           promptTokens: state.usage.promptTokens + event.promptTokens,
+          lastPromptTokens: event.promptTokens,
           completionTokens:
             state.usage.completionTokens + event.completionTokens,
           credits: state.usage.credits + event.credits,

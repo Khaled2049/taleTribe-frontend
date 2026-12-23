@@ -18,7 +18,6 @@ const day = (overrides: Partial<UsageDay>): UsageDay => ({
   credits: 0,
   promptTokens: 0,
   completionTokens: 0,
-  purchasedCredits: 0,
   activeUsers: 0,
   ...overrides,
 });
@@ -68,7 +67,6 @@ describe("summarize", () => {
       }),
       day({
         platformRequests: 2,
-        purchasedCredits: 10000,
         unknownUsageRequests: 1,
       }),
     ]);
@@ -77,7 +75,6 @@ describe("summarize", () => {
       byokRequests: 5,
       credits: 40,
       tokens: 400,
-      purchasedCredits: 10000,
       unknownUsageRequests: 1,
       failureRate: 0.2,
     });

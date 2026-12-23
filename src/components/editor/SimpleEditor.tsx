@@ -56,6 +56,7 @@ import { useEditorState } from "@/hooks/useEditorState";
 import { useAutosave } from "@/hooks/useAutosave";
 import { SaveCancelledError } from "@/lib/saveQueue";
 import { SaveStatusIndicator } from "@/components/editor/SaveStatusIndicator";
+import { tourAnchor } from "@/lib/tour/anchors";
 import { useDocumentStructure } from "@/components/editor/useLiveEditorState";
 import { FormatToolbar } from "@/components/editor/FormatToolbar";
 import { loadEditorFonts } from "@/components/editor/editorFonts";
@@ -473,6 +474,7 @@ export function SimpleEditor() {
       chapterId: currentChapterId,
       editor,
       getChapterTitle: () => chapterTitleRef.current,
+      getReleased: () => Boolean(chapterBaseRef.current?.publishedAt),
       getPersistedRevision: () => chapterBaseRef.current?.revision,
       getDirty: () => dirtyRef.current,
       flushAndWait: () => flushAndWaitRef.current(),
@@ -1279,6 +1281,7 @@ export function SimpleEditor() {
               <div className="relative flex-1 min-h-0 flex flex-col">
                 <div
                   ref={setCanvas}
+                  {...tourAnchor("editor-canvas")}
                   className="flex-1 overflow-y-auto bg-ns-bg"
                 >
                   <div className="mx-auto min-h-full flex flex-col">
@@ -1378,6 +1381,7 @@ export function SimpleEditor() {
 
                   <div
                     data-cy="publication-controls"
+                    {...tourAnchor("editor-publish")}
                     className="ml-auto flex items-center justify-end gap-2 flex-shrink-0"
                   >
                     {chapterReleaseButton}
@@ -1444,6 +1448,7 @@ export function SimpleEditor() {
                   </div>
                   <div
                     data-cy="publication-controls"
+                    {...tourAnchor("editor-publish")}
                     className="flex items-center justify-end gap-2"
                   >
                     {chapterReleaseButton}

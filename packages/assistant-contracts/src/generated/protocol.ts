@@ -22,7 +22,7 @@ export namespace RunContract {
   export type Text2 = string
   export type Truncated = boolean
   export type Dirty = boolean
-  export type Continuation = ((EditorContinuation | EntityContinuation) | null)
+  export type Continuation = ((EditorContinuation | EntityContinuation | PlanContinuation) | null)
   export type Kind = "editor_approval"
   export type Previousrunid = string
   export type Approvalid = string
@@ -64,9 +64,9 @@ export namespace RunContract {
    * @maxItems 5
    */
   export type Changes = [StoryChange]|[StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange, StoryChange]|[StoryChange, StoryChange, StoryChange, StoryChange, StoryChange]
-  export type Operation = ("character.create" | "character.update" | "place.create" | "place.update" | "plot.create" | "plot.update" | "event.create" | "event.update")
+  export type Operation = ("character.create" | "character.update" | "place.create" | "place.update" | "plot.create" | "plot.update" | "event.create" | "event.update" | "memory.create" | "memory.update")
   /**
-   * Required for an update: the entity's exact name, or its id. Omit for a create.
+   * Required for an update: the entity's exact name, or its id; for memory, the entry's id or exact text. Omit for a create.
    */
   export type Entityid = (string | null)
   /**
@@ -96,6 +96,14 @@ export namespace RunContract {
    * The chapter the event is planned for: its exact title, its number in reading order, or its id. "unassigned" removes it from its chapter.
    */
   export type Chapter = (string | null)
+  /**
+   * A story memory entry: one short fact or rule.
+   */
+  export type Text4 = (string | null)
+  /**
+   * The story memory section; a new entry defaults to notes.
+   */
+  export type Section = (("rules" | "world" | "timeline" | "style" | "notes") | null)
   export type Baserevision1 = (number | null)
   export type Label = string
   export type Id = (string | null)
@@ -105,7 +113,33 @@ export namespace RunContract {
   export type Status1 = ("applied" | "stale" | "failed" | "skipped")
   export type Entityid1 = (string | null)
   export type Feedback1 = (string | null)
-  export type Mode = ("room" | null)
+  export type Kind2 = "plan_approval"
+  export type Previousrunid2 = string
+  export type Approvalid2 = string
+  export type Toolcallid2 = string
+  export type Proposalid2 = string
+  export type Decision2 = ("approved" | "rejected" | "revision_requested")
+  export type Title = string
+  /**
+   * Whose point of view, and person/tense if it matters.
+   */
+  export type Pointofview = (string | null)
+  export type Targetwords = number
+  /**
+   * @minItems 1
+   * @maxItems 6
+   */
+  export type Beats = [PlanBeat]|[PlanBeat, PlanBeat]|[PlanBeat, PlanBeat, PlanBeat]|[PlanBeat, PlanBeat, PlanBeat, PlanBeat]|[PlanBeat, PlanBeat, PlanBeat, PlanBeat, PlanBeat]|[PlanBeat, PlanBeat, PlanBeat, PlanBeat, PlanBeat, PlanBeat]
+  /**
+   * What happens in this beat, in one or two sentences.
+   */
+  export type Summary2 = string
+  export type Notes1 = (string | null)
+  export type Chapter1 = string
+  export type Feedback2 = (string | null)
+  export type Mode = (("room" | "plan" | "compact") | null)
+  export type Editmode = (("ask" | "auto" | "read_only") | null)
+  export type Model = (string | null)
 
   /**
    * What the browser sends. Carries no identity -- see the module docstring.
@@ -119,6 +153,8 @@ export namespace RunContract {
   editorContext?: (EditorContext | null)
   continuation?: Continuation
   mode?: Mode
+  editMode?: Editmode
+  model?: Model
   }
   /**
    * v1 user input is text-only; the list is for forward room, not features.
@@ -272,6 +308,8 @@ export namespace RunContract {
   locationId?: Locationid
   notes?: Notes
   chapter?: Chapter
+  text?: Text4
+  section?: Section
   }
   /**
    * A name the model wrote, resolved by the server: the row and its label.
@@ -289,6 +327,38 @@ export namespace RunContract {
   index: Index
   status: Status1
   entityId?: Entityid1
+  }
+  /**
+   * The writer's decision on a scene plan.
+   *
+   * ``proposal`` is the plan as proposed, for linkage; ``plan`` is the version
+   * to draft, which the writer may have edited. Only the chapter is fixed.
+   */
+  export interface PlanContinuation {
+  kind: Kind2
+  previousRunId: Previousrunid2
+  approvalId: Approvalid2
+  toolCallId: Toolcallid2
+  proposalId: Proposalid2
+  decision: Decision2
+  proposal: ScenePlan
+  plan?: (ScenePlan | null)
+  feedback?: Feedback2
+  }
+  /**
+   * A plan bound by the server: ``chapter`` as written, and what it resolved to.
+   */
+  export interface ScenePlan {
+  title: Title
+  pointOfView?: Pointofview
+  targetWords: Targetwords
+  beats: Beats
+  notes?: Notes1
+  chapter: Chapter1
+  boundChapter: BoundReference
+  }
+  export interface PlanBeat {
+  summary: Summary2
   }
 }
 export type RunRequest = RunContract.RunRequest;
@@ -336,7 +406,7 @@ export namespace EventContract {
   export type Seq6 = number
   export type Type8 = "tool.failed"
   export type Toolcallid3 = string
-  export type ErrorCode = ("unsupported_protocol_version" | "story_access_denied" | "quota_exceeded" | "rate_limited" | "provider_unavailable" | "provider_error" | "run_cancelled" | "stale_proposal" | "internal_error")
+  export type ErrorCode = ("unsupported_protocol_version" | "story_access_denied" | "quota_exceeded" | "rate_limited" | "provider_unavailable" | "provider_error" | "model_not_available" | "run_cancelled" | "stale_proposal" | "internal_error")
   export type Message = string
   export type V7 = 1
   export type Runid7 = string
@@ -551,9 +621,9 @@ export namespace EventContract {
 export type AssistantEvent = EventContract.AssistantEvent;
 
 export const ASSISTANT_PROTOCOL_VERSION = 1 as const;
-export const ERROR_CODES = ["unsupported_protocol_version","story_access_denied","quota_exceeded","rate_limited","provider_unavailable","provider_error","run_cancelled","stale_proposal","internal_error"] as const;
+export const ERROR_CODES = ["unsupported_protocol_version","story_access_denied","quota_exceeded","rate_limited","provider_unavailable","provider_error","model_not_available","run_cancelled","stale_proposal","internal_error"] as const;
 export const TERMINAL_EVENT_TYPES = ["run.cancelled","run.completed","run.failed"] as const;
-export const APPROVAL_REQUIRED_TOOLS = ["apply_editor_edit","apply_story_changes"] as const;
+export const APPROVAL_REQUIRED_TOOLS = ["apply_editor_edit","apply_story_changes","draft_scene_plan"] as const;
 export const LIMITS = {
   "contentChars": 100000,
   "idChars": 128,
@@ -573,7 +643,13 @@ export const LIMITS = {
   "entityNameChars": 200,
   "entityShortChars": 100,
   "entityProseChars": 4000,
-  "eventCharacters": 20
+  "eventCharacters": 20,
+  "planBeats": 6,
+  "planBeatChars": 400,
+  "planTitleChars": 120,
+  "planNotesChars": 600,
+  "planMinWords": 150,
+  "planMaxWords": 2400
 } as const;
 
 export type CapabilityGate = "always" | "edits" | "research";
@@ -688,10 +764,23 @@ export const CAPABILITIES: readonly Capability[] = [
       "apply_story_changes"
     ],
     "gate": "always",
-    "title": "Suggest changes to your cast, places and plot",
-    "summary": "Draft a new character, place, plot line or plot event, or changes to one you have. You review each change and nothing is saved until you accept it.",
+    "title": "Suggest changes to your cast, places, plot and memory",
+    "summary": "Draft a new character, place, plot line or plot event, or changes to one you have, and remember facts and rules in your story memory. You review each change and nothing is saved until you accept it.",
     "example": "Add an abandoned hospital as a location.",
     "limits": "Up to 5 changes at a time. I cannot delete anything."
+  },
+  {
+    "id": "plan_scene",
+    "tools": [
+      "propose_scene_plan",
+      "draft_scene_plan",
+      "draft_plan_beat"
+    ],
+    "gate": "always",
+    "title": "Plan a scene before it is written",
+    "summary": "In plan mode I outline a scene first: the chapter, whose point of view, how long, and its beats. You can edit the plan, and once you approve it I draft the scene beat by beat.",
+    "example": "/plan Write the scene where Mara finds the letter.",
+    "limits": "Up to 6 beats and 2,400 words. Turn plan mode on with the plan chip or /plan. The draft appears in chat; nothing is added to your chapter."
   },
   {
     "id": "consult_specialist",

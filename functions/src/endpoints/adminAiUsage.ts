@@ -16,7 +16,6 @@ const TOP_USERS = 25;
 interface LedgerUser {
   userId: string;
   heavyDays: number;
-  mostPurchasesInADay: number;
   [key: string]: unknown;
 }
 
@@ -100,7 +99,6 @@ const handleAiUsageUsers = requireAdmin(async (request, response, adminId, idTok
         suspension: suspensions.get(user.userId) ?? null,
         flags: usageFlags({
           heavyDays: user.heavyDays,
-          mostPurchasesInADay: user.mostPurchasesInADay,
           rank,
           accountCreatedAt: created.get(user.userId) ?? null,
         }),

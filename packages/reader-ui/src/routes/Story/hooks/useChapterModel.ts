@@ -44,6 +44,16 @@ function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
+/**
+ * KEEP IN SYNC with ParagraphsOf in story-data (internal/store/paragraphs.go):
+ * a top-level p or blockquote whose text is not blank under String.trim.
+ * Both are tested against story-data's testdata/paragraphs.json; drifting puts
+ * paragraph comments on the wrong paragraph.
+ */
+export function isCommentable(kind: ChapterBlockKind, text: string): boolean {
+  return (kind === "p" || kind === "blockquote") && text.trim() !== "";
+}
+
 const TEXT_BLOCK_KINDS: Record<string, ChapterBlockKind> = {
   P: "p",
   H1: "h1",
@@ -73,9 +83,11 @@ export function buildChapterModel(content: string): ChapterModel {
   const doc = parser.parseFromString(content ?? "", "text/html");
   const nodes = Array.from(doc.body.childNodes);
 
+  let paragraphs = 0;
   const pushText = (kind: ChapterBlockKind, node: Node) => {
     const { text, spans } = extractFormattedText(node);
     if (!text) return;
+    const commentable = isCommentable(kind, text);
     const align = blockAlign(node);
     const start = cursor;
     parts.push(text);
@@ -88,6 +100,7 @@ export function buildChapterModel(content: string): ChapterModel {
       text,
       ...(spans.length ? { spans } : {}),
       ...(align ? { align } : {}),
+      ...(commentable ? { paragraphIndex: paragraphs++ } : {}),
     });
     wordCount += countWords(text);
   };

@@ -1,3 +1,6 @@
+import GuestbookPersonalization from "@/components/guestbook/GuestbookPersonalization";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { guestbookRepo } from "@novelsync/story-data-client";
 import React from "react";
 import { Link } from "react-router-dom";
 import { User } from "lucide-react";
@@ -16,6 +19,19 @@ const GuestbookSettings: React.FC = () => {
   const { data: guestbookPolicy, isLoading: policyLoading } =
     useGuestbookPolicy(user?.uid);
 
+  const client = useQueryClient();
+  const blocks = useQuery({
+    queryKey: ["guestbook-blocks", user?.uid],
+    queryFn: () => guestbookRepo.listBlocks(),
+    enabled: !!user,
+  });
+  const unblock = useMutation({
+    mutationFn: (id: string) => guestbookRepo.setBlock(id, false),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["guestbook", "wall"] });
+      return blocks.refetch();
+    },
+  });
   if (authLoading || (user && policyLoading)) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-ns-bg">
@@ -55,7 +71,37 @@ const GuestbookSettings: React.FC = () => {
 
         <GuestbookTabs active="settings" />
 
+        <GuestbookPersonalization ownerId={user.uid} />
         <WallPolicySelect userId={user.uid} current={guestbookPolicy} />
+        <section className="mt-6 text-ns-ink">
+          <h2 className="font-heading text-xl">Blocked from posting</h2>
+          <p className="text-sm text-ns-ink-secondary">
+            Blocked members can read public notes but cannot sign or reply here.
+          </p>
+          {blocks.isError && (
+            <button onClick={() => blocks.refetch()}>
+              Couldn’t load blocks. Try again
+            </button>
+          )}
+          {blocks.data?.length === 0 && (
+            <p className="mt-3">No blocked members.</p>
+          )}
+          {blocks.data?.map((member) => (
+            <div className="flex justify-between py-3" key={member.userId}>
+              @{member.username}
+              <button
+                className="text-ns-accent"
+                disabled={unblock.isPending}
+                onClick={() => unblock.mutate(member.userId)}
+              >
+                Unblock
+              </button>
+            </div>
+          ))}
+          {unblock.isError && (
+            <p role="alert">Couldn’t unblock this member. Try again.</p>
+          )}
+        </section>
       </div>
     </div>
   );

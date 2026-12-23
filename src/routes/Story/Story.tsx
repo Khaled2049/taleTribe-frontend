@@ -6,9 +6,11 @@ import {
   MapPin,
   ArrowLeft,
   AudioLines,
+  NotebookPen,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { StoryWorkspaceTabs } from "./components/StoryWorkspaceTabs";
+import { tourAnchor } from "@/lib/tour/anchors";
 import { useFocusModeStore } from "@/stores/focusModeStore";
 import { FloatingChatButton } from "@/components/chat/FloatingChatButton";
 import { EditorBridgeProvider } from "@/components/editor/EditorBridge";
@@ -20,6 +22,7 @@ const NAV_ITEMS = [
   { label: "Characters", path: "characters", icon: Users, end: false },
   { label: "Places", path: "places", icon: MapPin, end: false },
   { label: "Voice", path: "voice", icon: AudioLines, end: false },
+  { label: "Memory", path: "memory", icon: NotebookPen, end: false },
 ] as const;
 
 const Story = () => {
@@ -29,6 +32,7 @@ const Story = () => {
   const workspace = (
     <div className="flex h-full bg-ns-bg overflow-hidden">
       <nav
+        {...tourAnchor("workspace-nav")}
         className={`${
           focusMode ? "hidden" : "hidden lg:flex"
         }  flex-shrink-0 w-44 bg-ns-surface border-r border-ns-border flex-col pt-4 pb-4 px-2 gap-0.5`}

@@ -1,5 +1,13 @@
-import { AudioLines, Layers, MapPin, PenLine, Users } from "lucide-react";
+import {
+  AudioLines,
+  Layers,
+  MapPin,
+  NotebookPen,
+  PenLine,
+  Users,
+} from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { tourAnchor } from "@/lib/tour/anchors";
 
 interface StoryWorkspaceTabsProps {
   storyId?: string;
@@ -12,6 +20,7 @@ const NAV_ITEMS = [
   { label: "Characters", segment: "characters", icon: Users, end: false },
   { label: "Places", segment: "places", icon: MapPin, end: false },
   { label: "Voice", segment: "voice", icon: AudioLines, end: false },
+  { label: "Memory", segment: "memory", icon: NotebookPen, end: false },
 ] as const;
 
 function buildTo(storyId: string | undefined, segment: string) {
@@ -25,6 +34,7 @@ export function StoryWorkspaceTabs({
 }: StoryWorkspaceTabsProps) {
   return (
     <div
+      {...tourAnchor("workspace-nav")}
       className={`flex items-center gap-1 overflow-x-auto border-b border-ns-border bg-ns-surface px-3 py-2 scrollbar-thin scrollbar-thumb-ns-border ${className}`}
     >
       {NAV_ITEMS.map(({ label, segment, icon: Icon, end }) => (

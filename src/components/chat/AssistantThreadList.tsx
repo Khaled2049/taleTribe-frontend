@@ -1,12 +1,19 @@
 import { Archive, PenLine } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AssistantThread } from "@novelsync/story-data-client";
-import type {
-  AssistantThreadSession,
-  ConversationTarget,
+import {
+  DEFAULT_THREAD_TITLE,
+  type AssistantThreadSession,
+  type ConversationTarget,
 } from "./assistantHistory";
 
 const UNTITLED = "New chat";
+
+/** A thread's own title, or null while it still has story-data's default. */
+function realTitle(title: string | null | undefined): string | null {
+  const trimmed = title?.trim();
+  return trimmed && trimmed !== DEFAULT_THREAD_TITLE ? trimmed : null;
+}
 const STAGGER_MS = 35;
 
 function whenLabel(value: Date): string {
@@ -107,7 +114,7 @@ export function AssistantThreadList({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-body text-[14px] leading-5 text-ns-ink">
-                      {thread.title || UNTITLED}
+                      {realTitle(thread.title) ?? UNTITLED}
                     </span>
                     <span className="block font-ui text-[10px] leading-4 text-ns-ink-muted">
                       {whenLabel(thread.updatedAt)} ·{" "}
@@ -118,7 +125,7 @@ export function AssistantThreadList({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Hide the chat "${thread.title || UNTITLED}"`}
+                  aria-label={`Hide the chat "${realTitle(thread.title) ?? UNTITLED}"`}
                   title="Hide this chat"
                   data-cy="assistant-thread-remove"
                   className="shrink-0 rounded-ns p-1.5 text-ns-ink-muted opacity-0 transition-all duration-200 hover:bg-ns-surface-hover hover:text-ns-ink focus-visible:opacity-100 group-hover/item:opacity-100 motion-reduce:transition-none"
@@ -147,7 +154,8 @@ export function AssistantNewChatRow({
   onSelect: (target: ConversationTarget) => void;
 }) {
   const [ripple, setRipple] = useState(0);
-  const label = target.mode === "new" ? UNTITLED : (activeTitle ?? UNTITLED);
+  // The button already says "New chat", so an untitled chat shows no label.
+  const label = target.mode === "new" ? null : realTitle(activeTitle);
 
   return (
     <div className="mb-2 flex items-center justify-between gap-3">
@@ -179,9 +187,11 @@ export function AssistantNewChatRow({
           New chat
         </span>
       </button>
-      <span className="min-w-0 truncate font-ui text-[10px] text-ns-ink-muted">
-        {label}
-      </span>
+      {label && (
+        <span className="min-w-0 truncate font-ui text-[10px] text-ns-ink-muted">
+          {label}
+        </span>
+      )}
     </div>
   );
 }

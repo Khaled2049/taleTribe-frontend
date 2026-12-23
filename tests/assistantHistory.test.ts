@@ -56,6 +56,17 @@ function repository(
       id: threadId,
       title: `Thread ${threadId}`,
     })),
+    listCheckpoints: vi.fn(async () => []),
+    createCheckpoint: vi.fn(async (_storyId, threadId, input) => ({
+      id: "checkpoint-1",
+      threadId,
+      createdAt: date.toISOString(),
+      ...input,
+    })),
+    markRewound: vi.fn(async () => {
+      throw new Error("not used");
+    }),
+    truncateThread: vi.fn(async () => ({ ...thread, revision: 2 })),
     ...overrides,
   };
 }
@@ -377,6 +388,9 @@ describe("conversationKey", () => {
   it("distinguishes every target, so switching remounts the runtime", () => {
     expect(conversationKey({ mode: "latest" })).toBe("latest");
     expect(conversationKey({ mode: "thread", threadId: "a" })).toBe("thread:a");
+    expect(
+      conversationKey({ mode: "thread", threadId: "a", reload: 2 }),
+    ).not.toBe(conversationKey({ mode: "thread", threadId: "a" }));
     expect(conversationKey({ mode: "thread", threadId: "b" })).not.toBe(
       conversationKey({ mode: "thread", threadId: "a" }),
     );
@@ -386,5 +400,160 @@ describe("conversationKey", () => {
     expect(conversationKey({ mode: "new", nonce: 1 })).not.toBe(
       conversationKey({ mode: "new", nonce: 2 }),
     );
+  });
+});
+
+describe("thread model choice", () => {
+  it("holds a choice until the first send creates the thread, then saves it there", async () => {
+    const repo = repository();
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    await session.setModel("gemini/gemini-2.5-pro");
+    expect(repo.createThread).not.toHaveBeenCalled();
+    expect(repo.updateThread).not.toHaveBeenCalled();
+
+    await session.threadId();
+    expect(repo.createThread).toHaveBeenCalledWith(
+      "story-1",
+      undefined,
+      "gemini/gemini-2.5-pro",
+      undefined,
+    );
+  });
+
+  it("holds plan mode for a new thread and patches an existing one", async () => {
+    const repo = repository();
+    const fresh = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    await fresh.setPlanMode(true);
+    await fresh.threadId();
+    expect(repo.createThread).toHaveBeenCalledWith(
+      "story-1",
+      undefined,
+      null,
+      true,
+    );
+
+    const existing = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await existing.setPlanMode(false);
+    expect(repo.updateThread).not.toHaveBeenCalled();
+    await existing.setPlanMode(true);
+    expect(repo.updateThread).toHaveBeenCalledWith(
+      "story-1",
+      expect.objectContaining({ id: "thread-1" }),
+      { planMode: true },
+    );
+  });
+
+  it("patches an existing thread, clears with an empty model, and skips no-op switches", async () => {
+    const repo = repository({
+      getThread: vi.fn(async () => ({ ...thread, model: "gemini/lite" })),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.setModel("gemini/lite");
+    expect(repo.updateThread).not.toHaveBeenCalled();
+
+    await session.setModel("anthropic/claude-sonnet-4-6");
+    expect(repo.updateThread).toHaveBeenLastCalledWith(
+      "story-1",
+      expect.objectContaining({ id: "thread-1" }),
+      { model: "anthropic/claude-sonnet-4-6" },
+    );
+    await session.setModel(null);
+    expect(repo.updateThread).toHaveBeenLastCalledWith(
+      "story-1",
+      expect.objectContaining({ model: "anthropic/claude-sonnet-4-6" }),
+      { model: "" },
+    );
+  });
+});
+
+describe("thread settings writes", () => {
+  it("sends each write after the last, with the revision it left", async () => {
+    const releases: Array<() => void> = [];
+    const repo = repository({
+      updateThread: vi.fn(
+        (_storyId, current: AssistantThread, patch) =>
+          new Promise<AssistantThread>((resolve) => {
+            releases.push(() =>
+              resolve({ ...current, ...patch, revision: current.revision + 1 }),
+            );
+          }),
+      ),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.loadExisting();
+    const auto = session.setEditMode("auto");
+    const readOnly = session.setEditMode("read_only");
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases[0]();
+    await auto;
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    releases[1]();
+    await readOnly;
+
+    const calls = vi.mocked(repo.updateThread).mock.calls;
+    expect(calls.map((call) => call[1].revision)).toEqual([1, 2]);
+    expect(session.savedEditMode()).toBe("read_only");
+  });
+
+  it("reports the saved mode after a write fails", async () => {
+    const repo = repository({
+      updateThread: vi.fn(async () => {
+        throw new Error("conflict");
+      }),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    await session.loadExisting();
+    await expect(session.setEditMode("auto")).rejects.toThrow();
+    expect(session.savedEditMode()).toBe("ask");
+    // A failed write does not block the next one.
+    await expect(session.setPlanMode(true)).rejects.toThrow();
+    expect(repo.updateThread).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("message range for truncation", () => {
+  it("lists the stored keys from a message on, across reply branches", async () => {
+    const stored = (key: string, sequence: number) =>
+      ({ idempotencyKey: key, sequence }) as AssistantMessage;
+    const repo = repository({
+      listMessages: vi.fn(async () => ({
+        // a2 and a2-retry answer u2 on two branches.
+        messages: [
+          stored("u1", 1),
+          stored("a1", 2),
+          stored("u2", 3),
+          stored("a2", 4),
+          stored("a2-retry", 5),
+        ],
+      })),
+    });
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: "thread-1",
+    });
+    expect(await session.messageKeysFrom("u2")).toEqual([
+      "u2",
+      "a2",
+      "a2-retry",
+    ]);
+    expect(await session.messageKeysFrom("missing")).toEqual([]);
   });
 });

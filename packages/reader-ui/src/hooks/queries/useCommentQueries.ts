@@ -37,23 +37,10 @@ export function useCommentCache(storyId: string | undefined) {
     [queryClient, queryKey, storyId],
   );
 
-  const remove = useCallback(
-    (commentId: string) => {
-      if (!storyId) return;
-      queryClient.setQueryData<Comment[]>(queryKey, (current) =>
-        // Replies are cascaded server-side, so they go here too.
-        (current ?? []).filter(
-          (c) => c.id !== commentId && c.parentId !== commentId,
-        ),
-      );
-    },
-    [queryClient, queryKey, storyId],
-  );
-
   const invalidate = useCallback(() => {
     if (!storyId) return Promise.resolve();
     return queryClient.invalidateQueries({ queryKey });
   }, [queryClient, queryKey, storyId]);
 
-  return { upsert, remove, invalidate };
+  return { upsert, invalidate };
 }

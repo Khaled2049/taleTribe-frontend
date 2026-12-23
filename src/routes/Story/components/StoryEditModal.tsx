@@ -34,7 +34,13 @@ interface StoryEditModalProps {
     | "language"
     | "copyright"
   > &
-    Pick<Story, "completionStatus" | "nextChapterOn" | "readerNote">;
+    Pick<
+      Story,
+      | "completionStatus"
+      | "nextChapterOn"
+      | "readerNote"
+      | "paragraphCommentsOpen"
+    >;
   onSave: (
     id: string,
     data: {
@@ -45,6 +51,7 @@ interface StoryEditModalProps {
       targetAudience?: string;
       language?: string;
       copyright?: string;
+      paragraphCommentsOpen?: boolean;
       readerUpdate: ReaderUpdate;
     },
   ) => Promise<void>;
@@ -71,6 +78,9 @@ export const StoryEditModal = ({
   const [language, setLanguage] = useState(story.language ?? "");
   const [copyright, setCopyright] = useState(story.copyright ?? "");
   const [readerUpdate, setReaderUpdate] = useState(() => readerUpdateOf(story));
+  const [commentsOpen, setCommentsOpen] = useState(
+    story.paragraphCommentsOpen !== false,
+  );
   const completed = readerUpdate.completionStatus === "completed";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +119,10 @@ export const StoryEditModal = ({
         targetAudience: targetAudience.trim(),
         language: language.trim(),
         copyright: copyright.trim(),
+        // Left out when unchanged so a save of other fields sends no new value.
+        ...(commentsOpen !== (story.paragraphCommentsOpen !== false)
+          ? { paragraphCommentsOpen: commentsOpen }
+          : {}),
         readerUpdate: normalizeReaderUpdate(readerUpdate),
       });
       onClose();
@@ -350,6 +364,22 @@ export const StoryEditModal = ({
                 placeholder="New chapters every Friday."
               />
             </div>
+
+            <label className="flex items-start gap-2 font-ui text-sm text-ns-ink">
+              <input
+                type="checkbox"
+                data-cy="paragraph-comments-open"
+                checked={commentsOpen}
+                onChange={(e) => setCommentsOpen(e.target.checked)}
+                className="mt-0.5 accent-ns-accent"
+              />
+              <span>
+                Readers can comment on paragraphs
+                <span className="block text-xs text-ns-ink-muted">
+                  Turning this off keeps existing comments visible.
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Error */}

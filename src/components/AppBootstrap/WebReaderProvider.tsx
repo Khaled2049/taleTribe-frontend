@@ -13,6 +13,15 @@ import { dictionaryService } from "@/services/DictionaryService";
 import { Web3Boundary } from "@/contexts/Web3Boundary";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { DollarSign } from "lucide-react";
+const StoryReviews = lazy(() => import("@/components/reviews/Reviews"));
+function WebStoryReviews(props: React.ComponentProps<typeof StoryReviews>) {
+  return (
+    <Suspense fallback={null}>
+      <StoryReviews {...props} />
+    </Suspense>
+  );
+}
+const StoryEnding = lazy(() => import("@/components/guestbook/StoryEnding"));
 const TipModal = lazy(() =>
   import("@/routes/Story/components/StoryTipModal").then((module) => ({
     default: module.StoryTipModal,
@@ -61,6 +70,22 @@ function WebAuthorSupport({
     </>
   );
 }
+function WebStoryEnding(props: React.ComponentProps<typeof StoryEnding>) {
+  return (
+    <Suspense fallback={null}>
+      <StoryEnding {...props} />
+    </Suspense>
+  );
+}
+
+// The hash survives the round trip, so a reader lands back on the paragraph.
+function requestSignIn() {
+  const { pathname, search, hash } = window.location;
+  window.location.assign(
+    `/sign-in?redirect=${encodeURIComponent(`${pathname}${search}${hash}`)}`,
+  );
+}
+
 export function WebReaderProvider({ children }: { children: ReactNode }) {
   const identity = useAuthIdentity();
   const viewer = useAuthContext();
@@ -76,12 +101,15 @@ export function WebReaderProvider({ children }: { children: ReactNode }) {
         appName: APP_NAME,
         Metadata: SEOHead,
         DiscoveryHeader: StoriesHeader,
+        StoryEnding: WebStoryEnding,
+        StoryReviews: WebStoryReviews,
         AuthorSupport: WebAuthorSupport,
         recommendations:
           import.meta.env.VITE_RECOMMENDATIONS_ENABLED !== "false"
             ? recommendationService
             : undefined,
         readAloud: READ_ALOUD_ENABLED ? useReadAloud : undefined,
+        requestSignIn,
       }}
     >
       {children}
