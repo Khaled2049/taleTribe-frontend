@@ -1,3 +1,4 @@
+import { matchesSection, sections } from "./sections";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "@novelsync/platform-auth";
@@ -10,9 +11,6 @@ import {
   LogOut,
   X,
   Loader2,
-  Compass,
-  Trophy,
-  Users,
   ChevronRight,
   Moon,
   Sun,
@@ -27,13 +25,6 @@ interface MobileMenuProps {
   isOpen: boolean;
   onClose: () => void;
 }
-
-/** Mirrors NavLinks.tsx — this is the mobile half of that navigation. */
-const DISCOVER_ITEMS = [
-  { to: "/stories", label: "Stories", icon: Compass },
-  { to: "/competitions", label: "Competitions", icon: Trophy },
-  { to: "/book-clubs", label: "Book Clubs", icon: Users },
-] as const;
 
 const accountItems = [
   { icon: Shield, label: "Privacy Policy", to: "/privacy-policy" },
@@ -169,9 +160,9 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                 <nav aria-label="Discover" className="mb-4">
                   <SectionLabel>Discover</SectionLabel>
                   <div className="space-y-0.5">
-                    {DISCOVER_ITEMS.map((item) => {
+                    {sections.map((item) => {
                       const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
+                      const isActive = matchesSection(pathname, item.to);
                       return (
                         <Link
                           key={item.to}
@@ -208,7 +199,7 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                     )}
                     {accountItems.map((item) => {
                       const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
+                      const isActive = matchesSection(pathname, item.to);
                       const prefetch =
                         item.to === "/user-stories"
                           ? () => prefetchUserStories(user?.uid ?? null)
@@ -255,24 +246,26 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                 <nav aria-label="Discover">
                   <SectionLabel>Discover</SectionLabel>
                   <div className="space-y-0.5">
-                    {DISCOVER_ITEMS.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
-                      return (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          onClick={onClose}
-                          className={navLinkClass(isActive)}
-                          aria-current={isActive ? "page" : undefined}
-                        >
-                          <Icon
-                            className={`w-5 h-5 shrink-0 ${isActive ? "text-ns-accent" : "text-ns-ink-muted"}`}
-                          />
-                          <span className="flex-1">{item.label}</span>
-                        </Link>
-                      );
-                    })}
+                    {sections
+                      .filter((item) => item.to !== "/")
+                      .map((item) => {
+                        const Icon = item.icon;
+                        const isActive = matchesSection(pathname, item.to);
+                        return (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            onClick={onClose}
+                            className={navLinkClass(isActive)}
+                            aria-current={isActive ? "page" : undefined}
+                          >
+                            <Icon
+                              className={`w-5 h-5 shrink-0 ${isActive ? "text-ns-accent" : "text-ns-ink-muted"}`}
+                            />
+                            <span className="flex-1">{item.label}</span>
+                          </Link>
+                        );
+                      })}
                   </div>
                 </nav>
               </>
