@@ -17,7 +17,6 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { appQueryClient } from "./lib/queryClient";
 import { AuthBootstrap } from "./components/AppBootstrap/AuthBootstrap";
 import { RouteError } from "./components/common/RouteError";
-import { useAuthContext } from "./contexts/AuthContext";
 import RequireAuth from "./routes/RequireAuth";
 import RequireAdmin from "./routes/Admin/RequireAdmin";
 import AdminLayout from "./routes/Admin/AdminLayout";
@@ -27,7 +26,7 @@ import {
   prefetchStoryDetail,
 } from "./routes/Story/prefetchStoryDetail";
 import { prefetchBookClub } from "./routes/BookClub/prefetchBookClub";
-import { getCurrentUid, useAuthIdentity } from "@novelsync/platform-auth";
+import { getCurrentUid } from "@novelsync/platform-auth";
 import { storyIdFromParam } from "./lib/seoPaths";
 import { prefetchGuestbookRoute } from "./routes/Guestbook/prefetchGuestbook";
 import { StoriesPageSkeleton } from "./routes/Story/StoriesPageSkeleton";
@@ -98,31 +97,6 @@ const LoadingFallback = () => (
   </div>
 );
 
-/**
- * The signed-in home is the member's guestbook feed. The marketing page stays
- * at the same public URL for visitors, and auth must resolve before choosing a
- * page so returning members never see the marketing page flash on screen.
- */
-const HomeRoute = () => {
-  const { loading } = useAuthContext();
-  const identity = useAuthIdentity();
-
-  // The SDK may switch accounts before the React identity snapshot updates.
-  if (identity.loading || identity.uid !== getCurrentUid()) {
-    return <LoadingFallback />;
-  }
-  if (identity.uid) {
-    return (
-      <Suspense fallback={<WallPageSkeleton title="Your guestbook" />}>
-        <WallPage />
-      </Suspense>
-    );
-  }
-  if (loading) return <LoadingFallback />;
-
-  return <Root />;
-};
-
 const router = createBrowserRouter([
   {
     path: "/",
@@ -182,14 +156,9 @@ const router = createBrowserRouter([
       },
       {
         path: "/",
-        loader: () => {
-          const uid = getCurrentUid();
-          if (uid) void prefetchGuestbookRoute("/", uid);
-          return null;
-        },
         element: (
           <Suspense fallback={<LoadingFallback />}>
-            <HomeRoute />
+            <Root />
           </Suspense>
         ),
       },

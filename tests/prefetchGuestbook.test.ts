@@ -20,10 +20,12 @@ const client = () =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("Guestbook route prefetch", () => {
-  it("loads the first home feed page from the confirmed uid and reuses it", async () => {
+  it("loads the first feed page from the confirmed uid and reuses it", async () => {
     const wall = vi.spyOn(guestbookRepo, "listWall").mockResolvedValue(page);
     const queryClient = client();
     await prefetchGuestbookRoute("/", "viewer", queryClient);
+    expect(wall).not.toHaveBeenCalled();
+    await prefetchGuestbookRoute("/guestbook", "viewer", queryClient);
     expect(wall).toHaveBeenCalledExactlyOnceWith("all", undefined);
     expect(
       queryClient.getQueryData(wallFeedQuery("viewer", "all").queryKey),

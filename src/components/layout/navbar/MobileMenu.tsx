@@ -1,3 +1,4 @@
+import { matchesSection, sections } from "./sections";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "@novelsync/platform-auth";
@@ -10,9 +11,6 @@ import {
   LogOut,
   X,
   Loader2,
-  Compass,
-  Trophy,
-  Users,
   ChevronRight,
   Moon,
   Settings,
@@ -21,6 +19,7 @@ import {
 import { disconnectWalletIfConnected } from "@/blockchain/disconnectWallet";
 import { useTheme } from "@/contexts/ThemeContext";
 import { toast } from "sonner";
+import { appScrollContainer } from "@/lib/scrollContainer";
 import { APP_NAME } from "@/config/seo";
 import { prefetchUserStories } from "@/routes/Story/prefetchUserStories";
 
@@ -28,13 +27,6 @@ interface MobileMenuProps {
   isOpen: boolean;
   onClose: () => void;
 }
-
-/** Mirrors NavLinks.tsx — this is the mobile half of that navigation. */
-const DISCOVER_ITEMS = [
-  { to: "/stories", label: "Stories", icon: Compass },
-  { to: "/competitions", label: "Competitions", icon: Trophy },
-  { to: "/book-clubs", label: "Book Clubs", icon: Users },
-] as const;
 
 const accountItems = [
   { icon: Shield, label: "Privacy Policy", to: "/privacy-policy" },
@@ -108,7 +100,15 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
     >
       <div className="flex flex-col h-full">
         <div className="flex items-center justify-between p-4 border-b border-ns-border shrink-0">
-          <div className="flex items-center gap-2.5 text-ns-ink">
+          <Link
+            to="/"
+            aria-label={`${APP_NAME} home`}
+            className="flex items-center gap-2.5 text-ns-ink no-underline"
+            onClick={() => {
+              onClose();
+              appScrollContainer()?.scrollTo(0, 0);
+            }}
+          >
             <span
               className="relative flex h-7 w-7 items-center justify-center rounded-full border border-ns-border-strong bg-ns-accent-subtle"
               aria-hidden="true"
@@ -118,7 +118,7 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
             <span className="font-heading text-xl font-semibold tracking-[-0.02em]">
               {APP_NAME}
             </span>
-          </div>
+          </Link>
           <div className="flex items-center gap-2">
             {/* <ThemeToggle /> */}
             <button
@@ -171,9 +171,9 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                 <nav aria-label="Discover" className="mb-4">
                   <SectionLabel>Discover</SectionLabel>
                   <div className="space-y-0.5">
-                    {DISCOVER_ITEMS.map((item) => {
+                    {sections.map((item) => {
                       const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
+                      const isActive = matchesSection(pathname, item.to);
                       return (
                         <Link
                           key={item.to}
@@ -210,7 +210,7 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                     )}
                     {accountItems.map((item) => {
                       const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
+                      const isActive = matchesSection(pathname, item.to);
                       const prefetch =
                         item.to === "/user-stories"
                           ? () => prefetchUserStories(user?.uid ?? null)
@@ -257,24 +257,26 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                 <nav aria-label="Discover">
                   <SectionLabel>Discover</SectionLabel>
                   <div className="space-y-0.5">
-                    {DISCOVER_ITEMS.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = pathname.startsWith(item.to);
-                      return (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          onClick={onClose}
-                          className={navLinkClass(isActive)}
-                          aria-current={isActive ? "page" : undefined}
-                        >
-                          <Icon
-                            className={`w-5 h-5 shrink-0 ${isActive ? "text-ns-accent" : "text-ns-ink-muted"}`}
-                          />
-                          <span className="flex-1">{item.label}</span>
-                        </Link>
-                      );
-                    })}
+                    {sections
+                      .filter((item) => item.to !== "/guestbook")
+                      .map((item) => {
+                        const Icon = item.icon;
+                        const isActive = matchesSection(pathname, item.to);
+                        return (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            onClick={onClose}
+                            className={navLinkClass(isActive)}
+                            aria-current={isActive ? "page" : undefined}
+                          >
+                            <Icon
+                              className={`w-5 h-5 shrink-0 ${isActive ? "text-ns-accent" : "text-ns-ink-muted"}`}
+                            />
+                            <span className="flex-1">{item.label}</span>
+                          </Link>
+                        );
+                      })}
                   </div>
                 </nav>
               </>

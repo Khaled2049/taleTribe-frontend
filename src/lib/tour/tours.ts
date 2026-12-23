@@ -52,5 +52,6 @@ export function startableTour(id: string | null, isDev: boolean): Tour | null {
   return null;
 }
 
-// With the tour switched off, sign-up lands on home as it did before tours.
-export const tourUrl = (id: TourId) => (tourEnabled ? `/?tour=${id}` : "/");
+// With the tour switched off, sign-up lands on the feed as it did before tours.
+export const tourUrl = (id: TourId) =>
+  tourEnabled ? `/guestbook?tour=${id}` : "/guestbook";
