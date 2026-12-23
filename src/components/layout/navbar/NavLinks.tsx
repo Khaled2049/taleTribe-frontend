@@ -15,7 +15,7 @@ const NavLinks = ({ className = "", onLinkClick }: NavLinksProps) => {
   return (
     <>
       {sections.map((link) => {
-        if (link.to === "/" && !user) return null;
+        if (link.to === "/guestbook" && !user) return null;
         const active = matchesSection(location.pathname, link.to);
         return (
           <Link

@@ -57,7 +57,7 @@ Cypress.Commands.add("seedUser", (args) =>
 Cypress.Commands.add("login", (email: string, password: string) => {
   cy.visit("/sign-in");
 
-  // signin() navigates to "/" on success; on the rare failed attempt it clears
+  // signin() navigates to "/guestbook" on success; on the rare failed attempt it clears
   // the form and stays on /sign-in, so a retry must re-type. Bounded retry with
   // a settle window so we don't re-type mid-navigation on the happy path.
   const attempt = (remaining: number): void => {

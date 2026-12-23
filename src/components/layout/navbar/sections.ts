@@ -2,7 +2,7 @@ import { Compass, Newspaper, Trophy, Users } from "lucide-react";
 import { prefetchStoriesPage } from "@/routes/Story/prefetchStories";
 
 export const sections = [
-  { to: "/", label: "Feed", icon: Newspaper },
+  { to: "/guestbook", label: "Feed", icon: Newspaper },
   {
     to: "/stories",
     label: "Stories",

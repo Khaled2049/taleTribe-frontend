@@ -18,6 +18,7 @@ import {
 import { disconnectWalletIfConnected } from "@/blockchain/disconnectWallet";
 import { useTheme } from "@/contexts/ThemeContext";
 import { toast } from "sonner";
+import { appScrollContainer } from "@/lib/scrollContainer";
 import { APP_NAME } from "@/config/seo";
 import { prefetchUserStories } from "@/routes/Story/prefetchUserStories";
 
@@ -97,7 +98,15 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
     >
       <div className="flex flex-col h-full">
         <div className="flex items-center justify-between p-4 border-b border-ns-border shrink-0">
-          <div className="flex items-center gap-2.5 text-ns-ink">
+          <Link
+            to="/"
+            aria-label={`${APP_NAME} home`}
+            className="flex items-center gap-2.5 text-ns-ink no-underline"
+            onClick={() => {
+              onClose();
+              appScrollContainer()?.scrollTo(0, 0);
+            }}
+          >
             <span
               className="relative flex h-7 w-7 items-center justify-center rounded-full border border-ns-border-strong bg-ns-accent-subtle"
               aria-hidden="true"
@@ -107,7 +116,7 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
             <span className="font-heading text-xl font-semibold tracking-[-0.02em]">
               {APP_NAME}
             </span>
-          </div>
+          </Link>
           <div className="flex items-center gap-2">
             {/* <ThemeToggle /> */}
             <button
@@ -247,7 +256,7 @@ const MobileMenu = ({ isOpen, onClose }: MobileMenuProps) => {
                   <SectionLabel>Discover</SectionLabel>
                   <div className="space-y-0.5">
                     {sections
-                      .filter((item) => item.to !== "/")
+                      .filter((item) => item.to !== "/guestbook")
                       .map((item) => {
                         const Icon = item.icon;
                         const isActive = matchesSection(pathname, item.to);
