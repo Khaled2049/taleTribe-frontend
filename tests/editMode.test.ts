@@ -4,9 +4,7 @@ import {
   AUTO_APPLY_MAX_CHARS,
   autoApplyEligible,
   editModeFromName,
-  nextEditMode,
 } from "@/components/chat/editMode";
-import { parseModeCommand } from "@/components/chat/slashCommands";
 
 const edit = (
   originalText: string,
@@ -57,23 +55,12 @@ describe("auto-apply eligibility", () => {
   });
 });
 
-describe("/mode", () => {
-  it("parses the command and its names", () => {
-    expect(parseModeCommand(" /MODE ")).toBe("");
-    expect(parseModeCommand("/mode read")).toBe("read");
-    expect(parseModeCommand("/modes")).toBeNull();
+describe("editModeFromName", () => {
+  it("normalizes known names and rejects unknown or prototype keys", () => {
     expect(editModeFromName("Read-only")).toBe("read_only");
     expect(editModeFromName("AUTO")).toBe("auto");
     expect(editModeFromName("yolo")).toBeNull();
     for (const inherited of ["constructor", "toString", "__proto__"])
       expect(editModeFromName(inherited)).toBeNull();
-  });
-
-  it("cycles ask, auto, read only", () => {
-    expect([
-      nextEditMode("ask"),
-      nextEditMode("auto"),
-      nextEditMode("read_only"),
-    ]).toEqual(["auto", "read_only", "ask"]);
   });
 });

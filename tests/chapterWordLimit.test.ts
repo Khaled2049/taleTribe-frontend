@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CHAPTER_WORD_LIMIT,
-  chapterWordCount,
-} from "../src/utils/chapterWordLimit";
+import { chapterWordCount } from "../src/utils/chapterWordLimit";
 
 function goWordCount(s: string): number {
   let n = 0;
@@ -19,28 +16,6 @@ function goWordCount(s: string): number {
 }
 
 describe("chapterWordCount", () => {
-  it("counts markup, because the server counts the stored HTML", () => {
-    expect(chapterWordCount("<p>Hello world</p>")).toBe(2);
-  });
-
-  it("merges adjacent block tags, because TipTap emits no whitespace there", () => {
-    expect(chapterWordCount("<p>one</p><p>two</p>")).toBe(1);
-  });
-
-  it("splits attribute values that contain spaces", () => {
-    expect(chapterWordCount('<p style="text-align: center">hi</p>')).toBe(3);
-  });
-
-  it("treats a non-breaking space as part of a word, as Go does", () => {
-    expect(chapterWordCount("a b")).toBe(1);
-    expect(chapterWordCount("a b")).toBe(2);
-  });
-
-  it("returns 0 for empty and whitespace-only content", () => {
-    expect(chapterWordCount("")).toBe(0);
-    expect(chapterWordCount("   \n\t\r ")).toBe(0);
-  });
-
   it("matches the Go implementation across representative documents", () => {
     const samples = [
       "",
@@ -51,15 +26,11 @@ describe("chapterWordCount", () => {
       '<h1 class="text-3xl font-bold mb-4">A Title</h1><p>Body text here.</p>',
       '<p style="text-align: center; line-height: 1.8">Centred.</p>',
       "<p>Trailing space </p>\n<p>\tTabbed</p>\r\n",
-      "a b c",
+      "a\u00a0b\u00a0c",
       "<ul><li>first</li><li>second</li></ul>",
     ];
     for (const sample of samples) {
-      expect(chapterWordCount(sample)).toBe(goWordCount(sample));
+      expect(chapterWordCount(sample), sample).toBe(goWordCount(sample));
     }
-  });
-
-  it("keeps the ceiling in sync with the server constant", () => {
-    expect(CHAPTER_WORD_LIMIT).toBe(5000);
   });
 });

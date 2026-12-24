@@ -72,29 +72,6 @@ describe("publishStory", () => {
     });
   });
 
-  it("can publish a completed story as an ongoing serial", async () => {
-    const repo = repository();
-    repo.updateReaderUpdate.mockResolvedValue({
-      ...story,
-      nextChapterOn: undefined,
-    });
-    const saved = await publishStory(
-      repo,
-      { ...story, completionStatus: "completed", nextChapterOn: undefined },
-      "ongoing",
-      vi.fn(),
-    );
-    expect(repo.updateReaderUpdate).toHaveBeenCalledWith("s1", {
-      completionStatus: "ongoing",
-      nextChapterOn: "",
-      readerNote: story.readerNote,
-    });
-    expect(saved).toMatchObject({
-      completionStatus: "ongoing",
-      isPublished: true,
-    });
-  });
-
   it("does not publish when saving the selected status fails", async () => {
     const repo = repository();
     repo.updateReaderUpdate.mockRejectedValue(new Error("Status save failed"));

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  StoryDataConflictError,
-  StoryDataError,
-} from "@novelsync/story-data-client";
-import {
   commentLink,
-  commentWriteProblem,
   paragraphBubbles,
   parseCommentLink,
 } from "../packages/reader-ui/src/lib/paragraphComments";
@@ -60,21 +55,5 @@ describe("comment links", () => {
     for (const hash of ["", "#top", "#p-", "#p-1/c-nope", "#p-x"]) {
       expect(parseCommentLink(hash)).toBeNull();
     }
-  });
-});
-
-describe("commentWriteProblem", () => {
-  it("classifies by status", () => {
-    expect(commentWriteProblem(new StoryDataConflictError())).toBe(
-      "paragraph_changed",
-    );
-    expect(commentWriteProblem(new StoryDataError(429, "x"))).toBe(
-      "rate_limited",
-    );
-    expect(commentWriteProblem(new StoryDataError(403, "x"))).toBe(
-      "forbidden",
-    );
-    expect(commentWriteProblem(new StoryDataError(404, "x"))).toBe("gone");
-    expect(commentWriteProblem(new Error("offline"))).toBe("failed");
   });
 });

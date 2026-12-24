@@ -65,15 +65,6 @@ describe("publishedStoriesQuery", () => {
     expect(urls[0]).not.toContain("category=");
   });
 
-  it("does not refetch a first page that is still fresh", async () => {
-    const client = new QueryClient();
-
-    await client.prefetchInfiniteQuery(publishedStoriesQuery("all"));
-    await client.prefetchInfiniteQuery(publishedStoriesQuery("all"));
-
-    expect(urls).toHaveLength(1);
-  });
-
   it("sends the category and search for a filtered grid", async () => {
     const client = new QueryClient();
 

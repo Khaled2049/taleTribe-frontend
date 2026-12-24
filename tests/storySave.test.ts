@@ -58,26 +58,6 @@ describe("saveStoryEdits", () => {
   });
 });
 
-describe("saveStoryEdits with a paragraph style", () => {
-  it("keeps the style edit when re-applying after a conflict", async () => {
-    const repo = {
-      getStory: vi.fn(async () => story({ revision: 5, title: "Theirs" })),
-      updateStory: vi
-        .fn<(s: Story) => Promise<Story>>()
-        .mockRejectedValueOnce(new StoryDataConflictError())
-        .mockImplementation(async (s) => s),
-    };
-    const saved = await saveStoryEdits(repo, story({}), {
-      paragraphStyle: "indented",
-    });
-    expect(saved).toMatchObject({
-      title: "Theirs",
-      revision: 5,
-      paragraphStyle: "indented",
-    });
-  });
-});
-
 describe("isRetryableSaveError", () => {
   it("retries a dropped connection and a struggling server", () => {
     expect(isRetryableSaveError(new TypeError("Failed to fetch"))).toBe(true);

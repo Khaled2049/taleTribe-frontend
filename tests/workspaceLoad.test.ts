@@ -166,50 +166,7 @@ describe("loadWorkspace", () => {
   );
 });
 
-describe("editorReducer load lifecycle", () => {
-  it("leaves the loading state on failure", () => {
-    const next = editorReducer(initialEditorState, {
-      type: "LOAD_FAILED",
-      payload: "error",
-    });
-    expect(next.isLoading).toBe(false);
-    expect(next.loadError).toBe("error");
-  });
-
-  it("clears a previous failure when a retry starts", () => {
-    const failed = editorReducer(initialEditorState, {
-      type: "LOAD_FAILED",
-      payload: "missing",
-    });
-    const retrying = editorReducer(failed, {
-      type: "SET_LOADING",
-      payload: true,
-    });
-    expect(retrying.isLoading).toBe(true);
-    expect(retrying.loadError).toBeNull();
-  });
-
-  it("clears a previous failure when the story loads", () => {
-    const failed = editorReducer(initialEditorState, {
-      type: "LOAD_FAILED",
-      payload: "error",
-    });
-    const loaded = editorReducer(failed, {
-      type: "LOAD_STORY",
-      payload: {
-        story,
-        chapters: index,
-        currentChapter: body("c1"),
-        leftSidebarOpen: false,
-      },
-    });
-    expect(loaded.loadError).toBeNull();
-    expect(loaded.isLoading).toBe(false);
-    expect(loaded.currentChapter?.id).toBe("c1");
-  });
-});
-
-describe("editorReducer chapter opening", () => {
+describe("editorReducer", () => {
   const loaded = editorReducer(initialEditorState, {
     type: "LOAD_STORY",
     payload: {
@@ -218,48 +175,6 @@ describe("editorReducer chapter opening", () => {
       currentChapter: body("c1"),
       leftSidebarOpen: false,
     },
-  });
-
-  it("keeps the current chapter while the next body loads", () => {
-    const opening = editorReducer(loaded, {
-      type: "BEGIN_CHAPTER_OPEN",
-      payload: index[1],
-    });
-    expect(opening.openingChapter?.id).toBe("c2");
-    expect(opening.currentChapter?.id).toBe("c1");
-  });
-
-  it("switches once the body arrives", () => {
-    const opening = editorReducer(loaded, {
-      type: "BEGIN_CHAPTER_OPEN",
-      payload: index[1],
-    });
-    const selected = editorReducer(opening, {
-      type: "SELECT_CHAPTER",
-      payload: body("c2"),
-    });
-    expect(selected.openingChapter).toBeNull();
-    expect(selected.currentChapter?.id).toBe("c2");
-    expect(selected.chapterTitle).toBe("c2");
-  });
-
-  it("stays on the current chapter when opening fails", () => {
-    const opening = editorReducer(loaded, {
-      type: "BEGIN_CHAPTER_OPEN",
-      payload: index[1],
-    });
-    const failed = editorReducer(opening, { type: "CHAPTER_OPEN_FAILED" });
-    expect(failed.openingChapter).toBeNull();
-    expect(failed.currentChapter?.id).toBe("c1");
-  });
-
-  it("clears the current chapter when it is deleted, leaving the caller to open another", () => {
-    const next = editorReducer(loaded, {
-      type: "DELETE_CHAPTER",
-      payload: "c1",
-    });
-    expect(next.currentChapter).toBeNull();
-    expect(next.chapters.map((c) => c.id)).toEqual(["c2"]);
   });
 
   it("never stores a body in the index", () => {

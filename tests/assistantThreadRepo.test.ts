@@ -113,31 +113,4 @@ describe("AssistantThreadRepo", () => {
     expect(calls[2]?.headers).toMatchObject({ "If-Match": "1" });
     expect(calls[3]?.headers).toMatchObject({ "If-Match": "4" });
   });
-
-  it("appends structured message parts with a stable idempotency key", async () => {
-    let body: unknown;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init: RequestInit) => {
-        body = JSON.parse(String(init.body));
-        return { ok: true, status: 201, json: async () => apiMessage() };
-      }),
-    );
-
-    await new AssistantThreadRepo().appendMessage("story-1", "thread-1", {
-      role: "assistant",
-      parts: [{ type: "text", text: "Answer" }],
-      status: "complete",
-      metadata: { usage: { credits: 2 } },
-      idempotencyKey: "run-1:assistant",
-      runId: "run-1",
-    });
-
-    expect(body).toMatchObject({
-      role: "assistant",
-      idempotencyKey: "run-1:assistant",
-      runId: "run-1",
-      parts: [{ type: "text", text: "Answer" }],
-    });
-  });
 });

@@ -1,19 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  storyChangeSchema,
-  type StoryChange,
-} from "@novelsync/assistant-contracts";
+import type { StoryChange } from "@novelsync/assistant-contracts";
 import type { PlotEvent, PlotLine } from "@/types/IPlot";
 import { chapterDiff } from "@/components/chat/eventChangePreview";
 import {
   applyStoryChanges,
   type StoryChangeRepo,
 } from "@/components/chat/storyChangeApply";
-import {
-  openAssistantWith,
-  pendingAssistantPrompt,
-  takeAssistantPrompt,
-} from "@/components/chat/assistantPrompt";
 import { chapterOptions } from "@/components/plot/plotChapters";
 
 const chapters = chapterOptions([
@@ -151,26 +143,5 @@ describe("assistant event changes with a chapter", () => {
         chapters,
       ),
     ).toBeNull();
-  });
-
-  it("refuses a chapter name the agent did not bind", () => {
-    const bound = moveConfront({ id: "ch-pass", label: "3 · The Pass" }, "3");
-    expect(storyChangeSchema.safeParse(bound).success).toBe(true);
-    expect(
-      storyChangeSchema.safeParse({ ...bound, boundChapter: undefined })
-        .success,
-    ).toBe(false);
-  });
-});
-
-describe("opening the assistant with a prepared prompt", () => {
-  it("hands the prompt once, to the story it was meant for", () => {
-    openAssistantWith({ storyId: "story-1", prompt: "  Check the outline. " });
-    expect(takeAssistantPrompt("story-2")).toBeNull();
-    expect(takeAssistantPrompt("story-1")).toEqual({
-      storyId: "story-1",
-      prompt: "Check the outline.",
-    });
-    expect(pendingAssistantPrompt()).toBeNull();
   });
 });

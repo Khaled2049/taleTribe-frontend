@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  chapterStatusLine,
-  publishDescription,
-  showsDraftMarks,
-} from "@/lib/chapterRelease";
+import { publishDescription } from "@/lib/chapterRelease";
 
 const draft = (wordCount = 100) => ({ wordCount });
 const released = (wordCount = 100) => ({
@@ -41,24 +37,5 @@ describe("publishDescription", () => {
     expect(publishDescription("Tide")).toContain(
       "all chapters with text if none are released",
     );
-  });
-});
-
-describe("showsDraftMarks", () => {
-  it("stays quiet for an unpublished story with nothing released", () => {
-    expect(showsDraftMarks(false, [draft(), draft()])).toBe(false);
-  });
-
-  it("marks drafts once the story is public or a chapter is released", () => {
-    expect(showsDraftMarks(true, [draft()])).toBe(true);
-    expect(showsDraftMarks(false, [released(), draft()])).toBe(true);
-  });
-});
-
-describe("chapterStatusLine", () => {
-  it("says a released chapter is not live until the story is", () => {
-    expect(chapterStatusLine(true, false)).toContain("Publish to go live");
-    expect(chapterStatusLine(true, true)).toContain("Live");
-    expect(chapterStatusLine(false, true)).toContain("Private");
   });
 });

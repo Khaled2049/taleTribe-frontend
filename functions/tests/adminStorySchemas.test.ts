@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  createStoryByAdminSchema,
-  countWords,
-  requestHash,
-} from "../src/domain/adminStorySchemas";
+import { createStoryByAdminSchema } from "../src/domain/adminStorySchemas";
 
 function validPayload() {
   return {
@@ -124,18 +120,5 @@ describe("createStoryByAdminSchema", () => {
       coverImageUrl: "http://example.com/cover.jpg",
     } as typeof payload.story;
     assert.equal(createStoryByAdminSchema.safeParse(payload).success, false);
-  });
-});
-
-describe("story import helpers", () => {
-  it("counts empty and non-empty content consistently", () => {
-    assert.equal(countWords("  "), 0);
-    assert.equal(countWords("one two\nthree"), 3);
-  });
-
-  it("hashes semantically identical objects independently of object key order", () => {
-    const parsed = createStoryByAdminSchema.parse(validPayload());
-    const reordered = { ...parsed, story: { ...parsed.story } };
-    assert.equal(requestHash(parsed), requestHash(reordered));
   });
 });

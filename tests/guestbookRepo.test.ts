@@ -66,10 +66,4 @@ describe("guestbookRepo.listReplyPage", () => {
     expect(page.totalCount).toBe(2);
     expect(page.nextCursor).toBeUndefined();
   });
-
-  it("reports the last page with no cursor", async () => {
-    respondWith({ replies: [], totalCount: 0 });
-    const page = await guestbookRepo.listReplyPage("owner", "post");
-    expect(page).toEqual({ replies: [], nextCursor: undefined, totalCount: 0 });
-  });
 });

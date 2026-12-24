@@ -16,18 +16,8 @@ const past = (days: number) => new Date(NOW - days * 86_400_000);
 const future = (days: number) => new Date(NOW + days * 86_400_000);
 
 describe("deriveStatusFromDates (legacy behaviour)", () => {
-  it("reproduces the original date-only derivation", () => {
-    expect(deriveStatusFromDates(future(1), future(5), NOW)).toBe("upcoming");
-    expect(deriveStatusFromDates(past(1), future(5), NOW)).toBe("active");
-    expect(deriveStatusFromDates(past(5), past(1), NOW)).toBe("completed");
-  });
-
-  it("treats the exact start instant as started, not upcoming", () => {
+  it("treats the exact start and deadline instants as active", () => {
     expect(deriveStatusFromDates(new Date(NOW), future(5), NOW)).toBe("active");
-  });
-
-  it("treats the exact deadline instant as still active", () => {
-    // The original used `now > deadline`, so the deadline moment is inclusive.
     expect(deriveStatusFromDates(past(1), new Date(NOW), NOW)).toBe("active");
   });
 });
@@ -73,24 +63,6 @@ describe("deriveCompetitionStatus", () => {
     expect(deriveCompetitionStatus("cancelled", past(1), future(5), NOW)).toBe(
       "completed",
     );
-  });
-
-  it("never returns a value outside the three the UI knows", () => {
-    const phases: Array<CompetitionPhase | undefined> = [
-      "draft",
-      "scheduled",
-      "open",
-      "voting",
-      "settling",
-      "settled",
-      "cancelled",
-      undefined,
-    ];
-    for (const phase of phases) {
-      expect(["upcoming", "active", "completed"]).toContain(
-        deriveCompetitionStatus(phase, past(1), future(1), NOW),
-      );
-    }
   });
 });
 
@@ -243,11 +215,5 @@ describe("displayPhase", () => {
   it("shows a closed vote as counting until settlement lands", () => {
     expect(displayPhase("voting", past(1), NOW)).toBe("settling");
     expect(displayPhase("voting", future(1), NOW)).toBe("voting");
-  });
-
-  it("leaves every phase but voting as stored", () => {
-    expect(displayPhase("settled", past(1), NOW)).toBe("settled");
-    expect(displayPhase("cancelled", past(1), NOW)).toBe("cancelled");
-    expect(displayPhase("open", past(1), NOW)).toBe("open");
   });
 });

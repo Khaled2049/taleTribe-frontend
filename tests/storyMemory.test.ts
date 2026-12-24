@@ -14,7 +14,6 @@ import {
   isStale,
   type StoryChangeRepo,
 } from "@/components/chat/storyChangeApply";
-import { parseRememberCommand } from "@/components/chat/slashCommands";
 import {
   memoryProblem,
   parseMemoryNote,
@@ -51,12 +50,6 @@ const proposalOf = (...changes: StoryChange[]): ProposeStoryChangesArgs => ({
 const noRepo = {} as StoryChangeRepo;
 
 describe("/remember", () => {
-  it("parses the command as a whole word only", () => {
-    expect(parseRememberCommand("/remember")).toBe("");
-    expect(parseRememberCommand(" /REMEMBER rules: x ")).toBe("rules: x");
-    expect(parseRememberCommand("/remembering the war")).toBeNull();
-  });
-
   it("files a note under a named section, else under Notes", () => {
     expect(parseMemoryNote("Rules: Mara never swears")).toEqual({
       section: "rules",

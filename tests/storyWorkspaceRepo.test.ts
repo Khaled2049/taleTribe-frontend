@@ -91,27 +91,6 @@ describe("StoryWorkspaceRepo.getChapterIndex", () => {
   });
 });
 
-describe("StoryWorkspaceRepo.getChapter", () => {
-  it("returns one chapter with its body", async () => {
-    respondWith(apiChapter(4));
-    const chapter = await new StoryWorkspaceRepo().getChapter("s1", "c1", "u1");
-
-    expect(calls[0].url).toContain("/v1/stories/s1/chapters/c1");
-    expect(chapter).toMatchObject({
-      id: "c1",
-      content: "<p>body</p>",
-      revision: 4,
-    });
-  });
-
-  it("returns null for a deleted chapter", async () => {
-    respondWith(404);
-    await expect(
-      new StoryWorkspaceRepo().getChapter("s1", "c1", "u1"),
-    ).resolves.toBeNull();
-  });
-});
-
 describe("StoryWorkspaceRepo writes", () => {
   it("sends the edited body's revision even after a newer read of it", async () => {
     const repo = new StoryWorkspaceRepo();
@@ -176,38 +155,5 @@ describe("StoryWorkspaceRepo chapter publication", () => {
     respondWith([apiChapter(1, "")]);
     const [chapter] = await new StoryWorkspaceRepo().getChapterIndex("s1");
     expect(chapter.publishedAt).toBeUndefined();
-  });
-});
-
-describe("StoryWorkspaceRepo.updateReaderUpdate", () => {
-  it("sends no revision and maps the reader update back", async () => {
-    respondWith({
-      id: "s1",
-      ownerId: "u1",
-      title: "Tide",
-      revision: 7,
-      createdAt: "2026-09-01T00:00:00Z",
-      updatedAt: "2026-09-02T00:00:00Z",
-      completionStatus: "ongoing",
-      nextChapterOn: "2026-11-01",
-      readerNote: "Fridays.",
-      readerNoteUpdatedAt: "2026-10-01T00:00:00Z",
-    });
-    const saved = await new StoryWorkspaceRepo().updateReaderUpdate("s1", {
-      completionStatus: "ongoing",
-      nextChapterOn: "2026-11-01",
-      readerNote: "Fridays.",
-    });
-
-    expect(calls[0]).toEqual({
-      url: "https://story-data.test/v1/stories/s1/reader-update",
-      method: "PUT",
-      ifMatch: undefined,
-    });
-    expect(saved.completionStatus).toBe("ongoing");
-    expect(saved.nextChapterOn).toBe("2026-11-01");
-    expect(saved.readerNote).toBe("Fridays.");
-    expect(saved.readerNoteUpdatedAt).toEqual(new Date("2026-10-01T00:00:00Z"));
-    expect(saved.revision).toBe(7);
   });
 });

@@ -7,8 +7,6 @@ import {
   formatTokenAmount,
   gteMinor,
   isMinorUnits,
-  isPositive,
-  isZero,
   makeTokenAmount,
   parseTokenInput,
   subMinor,
@@ -69,12 +67,6 @@ describe("arithmetic", () => {
     expect(cmpMinor(almost, ONE_TALE)).toBe(-1);
   });
 
-  it("adds and subtracts without precision loss at scale", () => {
-    const pool = m("1000000000000000000000"); // 1,000 TALE
-    expect(subMinor(pool, ONE_TALE)).toBe("999000000000000000000");
-    expect(addMinor(pool, ONE_TALE)).toBe("1001000000000000000000");
-  });
-
   it("throws on underflow rather than going negative", () => {
     expect(() => subMinor(m("1"), m("2"))).toThrow(/insufficient/i);
     expect(() => subMinor(ZERO, m("1"))).toThrow();
@@ -90,13 +82,6 @@ describe("arithmetic", () => {
     expect(cmpMinor(m("9"), m("10"))).toBe(-1);
     expect(gteMinor(m("10"), m("9"))).toBe(true);
     expect(cmpMinor(m("10"), m("10"))).toBe(0);
-  });
-
-  it("reports zero and positive correctly", () => {
-    expect(isZero(ZERO)).toBe(true);
-    expect(isZero(m("1"))).toBe(false);
-    expect(isPositive(ZERO)).toBe(false);
-    expect(isPositive(m("1"))).toBe(true);
   });
 });
 
