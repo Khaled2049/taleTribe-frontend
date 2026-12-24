@@ -72,3 +72,35 @@ export function withPollClosed(club: IClub, pollId: string): IClub {
     ),
   };
 }
+
+export interface VoteTally {
+  counts: number[];
+  total: number;
+  /** The options in the lead: several on a tie, none without votes. */
+  leaders: number[];
+}
+
+/** `pendingVote` replaces the viewer's saved vote until the server answers. */
+export function tallyVotes(
+  poll: IPoll,
+  uid?: string | null,
+  pendingVote?: number,
+): VoteTally {
+  const votes =
+    uid && pendingVote !== undefined
+      ? { ...poll.votes, [uid]: pendingVote }
+      : poll.votes;
+  const counts = poll.options.map(
+    (_, index) => Object.values(votes).filter((v) => v === index).length,
+  );
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const most = Math.max(0, ...counts);
+  return {
+    counts,
+    total,
+    leaders:
+      total === 0
+        ? []
+        : counts.flatMap((count, index) => (count === most ? [index] : [])),
+  };
+}

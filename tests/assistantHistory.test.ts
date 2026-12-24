@@ -485,3 +485,65 @@ describe("message range for truncation", () => {
     expect(await session.messageKeysFrom("missing")).toEqual([]);
   });
 });
+
+describe("concurrent assistant history writes", () => {
+  it("uses one thread for the run and the first prompt, even with a fast reply", async () => {
+    const repo = repository();
+    const session = new AssistantThreadSession("story-1", repo, {
+      mode: "new",
+      nonce: 1,
+    });
+    const history = session.history();
+    const saved: AssistantMessage[] = [];
+    const append = repo.appendMessage;
+    repo.appendMessage = async (...args) => {
+      const message = await append(...args);
+      if (message.role === "user")
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      saved.push(message);
+      return message;
+    };
+    await Promise.all([
+      session.threadId(),
+      history.append(userItem),
+      history.append({
+        parentId: userItem.message.id,
+        message: {
+          id: "reply",
+          role: "assistant",
+          createdAt: date,
+          content: [{ type: "text", text: "In the drawer." }],
+          status: { type: "complete", reason: "stop" },
+          metadata: {
+            unstable_state: null,
+            unstable_annotations: [],
+            unstable_data: [],
+            steps: [],
+            custom: {},
+          },
+        },
+      }),
+    ]);
+    expect(repo.createThread).toHaveBeenCalledTimes(1);
+    expect(saved.map((m) => m.role)).toEqual(["user", "assistant"]);
+    repo.listMessages = async () => ({ messages: [...saved].reverse() });
+    const restored = await new AssistantThreadSession("story-1", repo, {
+      mode: "thread",
+      threadId: thread.id,
+    })
+      .history()
+      .load();
+    expect(restored.headId).toBe("reply");
+    expect(restored.messages).toHaveLength(2);
+  });
+
+  it("allows another send after thread creation fails", async () => {
+    const repo = repository();
+    vi.mocked(repo.createThread).mockRejectedValueOnce(new Error("offline"));
+    const session = new AssistantThreadSession("story-1", repo);
+    const history = session.history();
+    await expect(history.append(userItem)).rejects.toThrow("offline");
+    await history.append(userItem);
+    expect(repo.appendMessage).toHaveBeenCalledOnce();
+  });
+});

@@ -50,7 +50,7 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
     user.uid,
     user.username || "Anonymous",
   );
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const maxMessageLength = RATE_LIMITS.MAX_MESSAGE_SIZE_CHARS;
 
   useEffect(() => {
@@ -67,8 +67,9 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
   }, [clubId]);
 
   useEffect(() => {
-    // Scroll to bottom when new messages arrive
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scrolls the panel itself: scrollIntoView would move the whole page too.
+    const panel = messagesRef.current;
+    panel?.scrollTo({ top: panel.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
   const getMessageSender = (message: IMessage) =>
@@ -170,10 +171,13 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
   return (
     <div className="space-y-4">
       {/* Messages Container */}
-      <div className="h-96 overflow-y-auto rounded-ns-lg border border-ns-border bg-ns-bg p-4 space-y-3 scrollbar-thin scrollbar-thumb-ns-accent/30 scrollbar-track-transparent">
+      <div
+        ref={messagesRef}
+        className="h-96 overflow-y-auto rounded-ns-lg border border-ns-border bg-ns-bg p-4 space-y-3 scrollbar-thin scrollbar-thumb-ns-accent/30 scrollbar-track-transparent"
+      >
         {messages.length === 0 ? (
           <p className="text-center text-ns-ink-muted italic py-8">
-            No messages yet. Start the conversation!
+            No messages yet.
           </p>
         ) : (
           messages.map((message) => (
@@ -221,7 +225,6 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
             </div>
           ))
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Message Input */}

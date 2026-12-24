@@ -137,7 +137,11 @@ export namespace RunContract {
   export type Notes1 = (string | null)
   export type Chapter1 = string
   export type Feedback2 = (string | null)
-  export type Mode = (("room" | "plan" | "compact") | null)
+  export type Mode = (("room" | "plan" | "compact" | "create_character" | "create_place" | "create_plot" | "edit_entry") | null)
+  export type Kind3 = ("character" | "place" | "plot" | "event")
+  export type Entityid2 = string
+  export type Revision = number
+  export type Plotlineid1 = (string | null)
   export type Editmode = (("ask" | "auto" | "read_only") | null)
   export type Model = (string | null)
 
@@ -153,6 +157,7 @@ export namespace RunContract {
   editorContext?: (EditorContext | null)
   continuation?: Continuation
   mode?: Mode
+  inlineTarget?: (InlineTarget | null)
   editMode?: Editmode
   model?: Model
   }
@@ -359,6 +364,12 @@ export namespace RunContract {
   }
   export interface PlanBeat {
   summary: Summary2
+  }
+  export interface InlineTarget {
+  kind: Kind3
+  entityId: Entityid2
+  revision: Revision
+  plotLineId?: Plotlineid1
   }
 }
 export type RunRequest = RunContract.RunRequest;

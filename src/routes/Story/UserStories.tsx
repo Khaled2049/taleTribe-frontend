@@ -3,7 +3,7 @@ import { FollowedStories } from "./components/FollowedStories";
 import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Eye, BookOpen, PenLine } from "lucide-react";
+import { Plus, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuthIdentity } from "@novelsync/platform-auth";
@@ -16,7 +16,11 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ApiError } from "@/cloudFunctions";
 import { StoryRow } from "./components/StoryRow";
 import { ContinueReadingList } from "./components/ContinueReadingList";
-import { useOwnerStoryPages } from "@/hooks/queries/ownerStories";
+import { ShelfList, ShelfPager } from "@/components/story/ShelfPager";
+import {
+  useOwnerStoryPages,
+  OWNER_STORY_PAGE_SIZE,
+} from "@/hooks/queries/ownerStories";
 import { useStoryEarnings } from "@/hooks/queries/useStoryEarnings";
 import {
   useDeleteStory,
@@ -59,6 +63,13 @@ const actionErrorMessage = (error: unknown, fallback: string) => {
   return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
 };
 
+const tabs = {
+  writing: "Writing",
+  reading: "Reading",
+  saved: "Saved",
+  following: "Following",
+} as const;
+
 const UserStories = () => {
   const identity = useAuthIdentity();
   const uid = identity.uid ?? undefined;
@@ -66,7 +77,8 @@ const UserStories = () => {
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [actionError, setActionError] = useState<ActionError | null>(null);
-  const [activeTab, setActiveTab] = useState<"writing" | "reading">("writing");
+  const [activeTab, setActiveTab] = useState<keyof typeof tabs>("writing");
+  const [requestedPage, setPage] = useState(0);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -76,22 +88,42 @@ const UserStories = () => {
     isError: storiesError,
     error: storiesErrorValue,
     hasNextPage,
+    isFetchNextPageError,
+    refetch,
     fetchNextPage,
     isFetchingNextPage,
   } = useOwnerStoryPages(uid);
-  const stories = storyPages?.pages.flatMap((page) => page.stories) ?? [];
   const summary = storyPages?.pages[0]?.summary;
+  const total = summary?.totalStories ?? 0;
+  // A legacy API response can contain the whole shelf in one batch.
+  const loaded = storyPages?.pages.flatMap((batch) => batch.stories) ?? [];
+  const lastLoaded = Math.max(
+    0,
+    Math.ceil(loaded.length / OWNER_STORY_PAGE_SIZE) - 1,
+  );
+  const page = Math.min(requestedPage, lastLoaded);
+  const start = page * OWNER_STORY_PAGE_SIZE;
+  const stories = loaded.slice(start, start + OWNER_STORY_PAGE_SIZE);
   const earnings = useStoryEarnings(
     uid,
-    stories.map((story) => story.id),
+    activeTab === "writing" ? stories.map((story) => story.id) : [],
   );
+
+  const goToPage = async (next: number) => {
+    if (next > lastLoaded) {
+      if (!hasNextPage) return;
+      const result = await fetchNextPage({ cancelRefetch: false });
+      if (result.isError) return;
+    }
+    setPage(next);
+  };
 
   const {
     data: recentlyRead = [],
     isPending: recentlyReadPending,
     isError: recentlyReadError,
     error: recentlyReadErrorValue,
-  } = useRecentlyRead(uid, 5, activeTab === "reading");
+  } = useRecentlyRead(uid, 50, activeTab === "reading");
 
   const loading = identity.loading || (!!uid && storiesPending);
   const recentlyReadLoading = activeTab === "reading" && recentlyReadPending;
@@ -198,7 +230,7 @@ const UserStories = () => {
   };
 
   const publishedCount = summary?.publishedCount ?? 0;
-  const draftCount = (summary?.totalStories ?? 0) - publishedCount;
+  const draftCount = total - publishedCount;
   const totalViews = summary?.totalViews ?? 0;
   const totalEthEarnings = stories.reduce(
     (sum, s) => sum + parseFloat(earnings.data?.[s.id]?.eth || "0"),
@@ -213,10 +245,10 @@ const UserStories = () => {
   return (
     <>
       <div className="min-h-screen bg-ns-bg text-ns-ink transition-colors duration-300">
-        <div className="max-w-4xl mx-auto px-4 py-12">
+        <div className="mx-auto max-w-4xl px-4 pb-24 pt-7 sm:px-6 sm:pt-10">
           {/* Page header */}
-          <div className="flex items-start justify-between gap-3 mb-6">
-            <h1 className="font-heading text-display text-ns-ink leading-none">
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <h1 className="font-heading text-3xl leading-tight sm:text-4xl">
               My Shelf
             </h1>
 
@@ -230,132 +262,50 @@ const UserStories = () => {
             </button>
           </div>
 
-          {/* Stats bar */}
-          {!loading && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-8 text-xs sm:text-sm font-ui text-ns-ink-secondary">
-              <span className="flex items-center gap-1.5">
-                <PenLine className="w-3.5 h-3.5 text-ns-ink-muted" />
-                {summary?.totalStories ?? stories.length}{" "}
-                {(summary?.totalStories ?? stories.length) === 1
-                  ? "story"
-                  : "stories"}
-              </span>
-              {!recentlyReadLoading && recentlyRead.length > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-ns-ink-muted" />
-                  {recentlyRead.length} in progress
-                </span>
-              )}
-              {publishedCount > 0 && (
-                <span className="flex items-center gap-1.5 text-ns-accent">
-                  {publishedCount} published
-                </span>
-              )}
-              {totalViews > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-ns-ink-muted" />
-                  {totalViews.toLocaleString()} views
-                </span>
-              )}
+          <nav
+            aria-label="Shelf sections"
+            className="flex items-center justify-between gap-3 border-b border-ns-border font-ui text-sm"
+          >
+            <div className="flex w-full justify-between gap-2 sm:w-auto sm:gap-7">
+              {(Object.keys(tabs) as (keyof typeof tabs)[]).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={activeTab === tab}
+                  onClick={() => setActiveTab(tab)}
+                  className={`-mb-px border-b-2 pb-3 pt-1 font-medium transition-colors ${activeTab === tab ? "border-ns-accent text-ns-ink" : "border-transparent text-ns-ink-secondary hover:text-ns-accent"}`}
+                >
+                  {tabs[tab]}
+                </button>
+              ))}
             </div>
-          )}
-
-          {(storiesError || (activeTab === "reading" && recentlyReadError)) && (
-            <div className="mb-6 px-4 py-3 rounded-ns border border-ns-destructive/20 bg-ns-accent-subtle text-ns-destructive font-ui text-sm">
-              {storiesError
-                ? storiesErrorValue instanceof Error
-                  ? storiesErrorValue.message
-                  : "Failed to load your stories."
-                : recentlyReadErrorValue instanceof Error
-                  ? recentlyReadErrorValue.message
-                  : "Failed to load your recently read stories."}
-            </div>
-          )}
-
-          {activeTab === "writing" && earnings.isError && (
-            <p className="mb-6 font-ui text-sm text-ns-ink-muted">
-              Earnings are unavailable right now. Your stories are still up to
-              date.
-            </p>
-          )}
-
-          {/* Tabs */}
-          <div className="flex items-end gap-6 border-b border-ns-border mb-6">
-            <button
-              onClick={() => setActiveTab("writing")}
-              className={`relative -mb-px pb-3 flex items-baseline gap-2 transition-colors ${
-                activeTab === "writing"
-                  ? "text-ns-ink"
-                  : "text-ns-ink-muted hover:text-ns-ink-secondary"
-              }`}
-            >
-              <span className="font-heading italic text-2xl sm:text-3xl">
-                My Writing
+            {activeTab === "writing" && !!total && (
+              <span className="hidden pb-2 text-xs text-ns-ink-secondary sm:block">
+                {draftCount} {draftCount === 1 ? "draft" : "drafts"} ·{" "}
+                {publishedCount} published
+                {totalViews > 0 && ` · ${totalViews.toLocaleString()} views`}
               </span>
-              {!loading && (summary?.totalStories ?? stories.length) > 0 && (
-                <span className="font-ui text-xs text-ns-ink-muted">
-                  {summary?.totalStories ?? stories.length}
-                </span>
-              )}
-              {activeTab === "writing" && (
-                <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-ns-accent" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab("reading")}
-              className={`relative -mb-px pb-3 flex items-baseline gap-2 transition-colors ${
-                activeTab === "reading"
-                  ? "text-ns-ink"
-                  : "text-ns-ink-muted hover:text-ns-ink-secondary"
-              }`}
-            >
-              <span className="font-heading italic text-2xl sm:text-3xl">
-                Continue Reading
-              </span>
-              {!recentlyReadLoading && recentlyRead.length > 0 && (
-                <span className="font-ui text-xs text-ns-ink-muted">
-                  {recentlyRead.length}
-                </span>
-              )}
-              {activeTab === "reading" && (
-                <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-ns-accent" />
-              )}
-            </button>
-          </div>
-
-          {/* My Writing tab */}
+            )}
+          </nav>
           {activeTab === "writing" && (
             <>
-              {/* Earnings strip */}
-              {!loading && hasEarnings && (
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 mb-8 bg-ns-surface border border-ns-border rounded-ns-lg">
-                  <span className="text-xs font-ui font-semibold uppercase tracking-widest text-ns-ink-muted">
-                    {hasNextPage ? "Earnings from loaded stories" : "Earnings"}
-                  </span>
-                  {totalEthEarnings > 0 && (
-                    <span className="text-sm font-ui font-medium text-emerald-600 dark:text-emerald-400">
-                      {totalEthEarnings.toFixed(4)} ETH
-                    </span>
-                  )}
-                  {totalUsdcEarnings > 0 && (
-                    <span className="text-sm font-ui font-medium text-blue-600 dark:text-blue-400">
-                      {totalUsdcEarnings.toFixed(2)} USDC
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {draftCount > 0 && !loading && (
-                <p className="font-ui text-xs text-ns-ink-muted mb-5">
-                  {draftCount} {draftCount === 1 ? "draft" : "drafts"}
+              {storiesError && !isFetchNextPageError && (
+                <p
+                  role="alert"
+                  className="py-5 font-ui text-sm text-ns-destructive"
+                >
+                  {storiesErrorValue instanceof Error
+                    ? storiesErrorValue.message
+                    : "Couldn’t load your stories."}{" "}
+                  <button className="underline" onClick={() => void refetch()}>
+                    Try again
+                  </button>
                 </p>
               )}
-
               {/* Loading state */}
               {loading && (
                 <div className="divide-y divide-ns-border">
-                  {[...Array(4)].map((_, i) => (
+                  {[...Array(OWNER_STORY_PAGE_SIZE)].map((_, i) => (
                     <UserStoryRowSkeleton key={i} />
                   ))}
                 </div>
@@ -405,37 +355,70 @@ const UserStories = () => {
                       />
                     ))}
                   </div>
-                  {hasNextPage && (
-                    <button
-                      type="button"
-                      onClick={() => void fetchNextPage()}
-                      disabled={isFetchingNextPage}
-                      className="mt-8 w-full rounded-ns border border-ns-border bg-ns-surface px-4 py-3 font-ui text-sm text-ns-ink hover:bg-ns-surface-hover disabled:opacity-50"
+                  <ShelfPager
+                    page={page}
+                    total={total}
+                    onPage={goToPage}
+                    busy={isFetchingNextPage}
+                  />
+                  {isFetchNextPageError && (
+                    <p
+                      role="alert"
+                      className="mt-2 text-center font-ui text-sm text-ns-destructive"
                     >
-                      {isFetchingNextPage
-                        ? "Loading more…"
-                        : "Load more stories"}
-                    </button>
+                      Couldn’t load the next page.{" "}
+                      <button
+                        className="underline"
+                        onClick={() => void goToPage(page + 1)}
+                      >
+                        Try again
+                      </button>
+                    </p>
+                  )}
+                  {(earnings.isError || hasEarnings) && (
+                    <p className="mt-4 font-ui text-xs text-ns-ink-muted">
+                      {earnings.isError ? (
+                        "Earnings unavailable"
+                      ) : (
+                        <>
+                          Earnings on this page
+                          {totalEthEarnings > 0 &&
+                            ` · ${totalEthEarnings.toFixed(4)} ETH`}
+                          {totalUsdcEarnings > 0 &&
+                            ` · ${totalUsdcEarnings.toFixed(2)} USDC`}
+                        </>
+                      )}
+                    </p>
                   )}
                 </>
               )}
             </>
           )}
 
-          {/* Continue Reading tab */}
+          {uid && activeTab === "saved" && <SavedStories uid={uid} />}
+          {uid && activeTab === "following" && <FollowedStories uid={uid} />}
           {activeTab === "reading" && (
-            <>
-              {uid && <SavedStories uid={uid} />}
-              {uid && <FollowedStories uid={uid} />}
-              <ContinueReadingList
-                items={recentlyRead}
-                loading={recentlyReadLoading}
-                error={recentlyReadError}
-                onOpen={(storyId) => navigate(`/story/${storyId}`)}
-                onClear={handleClearReadingHistory}
-                onExplore={() => navigate("/stories")}
-              />
-            </>
+            <div className="pt-5">
+              {recentlyReadError && (
+                <p role="alert" className="font-ui text-sm text-ns-destructive">
+                  {recentlyReadErrorValue instanceof Error
+                    ? recentlyReadErrorValue.message
+                    : "Couldn’t load your reading history."}
+                </p>
+              )}
+              <ShelfList items={recentlyRead}>
+                {(items) => (
+                  <ContinueReadingList
+                    items={items}
+                    loading={recentlyReadLoading}
+                    error={recentlyReadError}
+                    onOpen={(storyId) => navigate(`/story/${storyId}`)}
+                    onClear={handleClearReadingHistory}
+                    onExplore={() => navigate("/stories")}
+                  />
+                )}
+              </ShelfList>
+            </div>
           )}
         </div>
       </div>

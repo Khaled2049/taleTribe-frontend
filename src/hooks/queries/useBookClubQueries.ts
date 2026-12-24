@@ -118,8 +118,11 @@ export function useBookClubListCache() {
           ids ? withMembership(ids, clubId, joined) : ids,
         );
       }
+      // `exact` leaves out member progress, which shares the prefix and is
+      // refused to someone who just left.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.bookClubs.detail(clubId),
+        exact: true,
       });
     },
     [queryClient],

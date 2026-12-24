@@ -31,12 +31,15 @@ export type StoryChangeRepo = Pick<
   | "updatePlace"
   | "getPlots"
   | "addPlot"
+  | "addPlotWithEvents"
   | "updatePlotMeta"
   | "addEvent"
   | "updateEvent"
 >;
 
 export interface ApplyOptions {
+  /** Edited inline drafts must not treat a namesake as an already saved retry. */
+  rejectExisting?: boolean;
   /** Whether the plot save queue holds an edit to this event not yet saved. */
   hasUnsavedEdit?: (eventId: string) => boolean;
   /** Where memory changes are saved; a memory change fails without it. */
@@ -121,6 +124,7 @@ async function save<T extends { id: string; name: string; revision?: number }>(
   update: (current: T) => Promise<Saved>,
   recorded: Recorded,
   record: ApplyOptions["record"],
+  rejectExisting = false,
 ): Promise<string> {
   if (isCreate(change)) {
     const name = change.fields.name ?? change.label;
@@ -130,6 +134,7 @@ async function save<T extends { id: string; name: string; revision?: number }>(
     const existing = rows.find(
       (row) => row.name.trim().toLowerCase() === wanted,
     );
+    if (existing && rejectExisting) throw new StaleChange();
     if (existing) return existing.id;
     const created = await create(name);
     if (created.revision)
@@ -222,6 +227,57 @@ async function applyMemory(
   return id;
 }
 
+function newEvent(change: StoryChange, orderIndex: number) {
+  const { chapter: _chapter, ...fields } = change.fields;
+  return {
+    ...DEFAULT_PLOT_EVENT_VALUES,
+    content: "",
+    orderIndex,
+    ...fields,
+    ...eventLinks(change),
+    name: fields.name ?? change.label,
+  };
+}
+
+// The server groups a new line and its events under a proposal-local reference.
+// Never send that reference to the API or attach events to a namesake line.
+async function createPlotGroup(
+  storyId: string,
+  line: StoryChange,
+  events: StoryChange[],
+  repo: StoryChangeRepo,
+  record: ApplyOptions["record"],
+) {
+  const name = line.fields.name ?? line.label;
+  const plots = await repo.getPlots(storyId);
+  if (
+    plots.some((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase())
+  ) {
+    throw new StaleChange();
+  }
+  const saved = await repo.addPlotWithEvents(
+    storyId,
+    { name, description: line.fields.description },
+    events.map(newEvent),
+  );
+  // Checkpoints rewind in reverse order, removing the events before the line.
+  const rows = [saved, ...saved.events];
+  rows.forEach((row, i) => {
+    if (row.revision)
+      record?.({
+        ...(i === 0
+          ? { kind: "plot" as const }
+          : { kind: "event" as const, plotLineId: saved.id }),
+        op: "create",
+        entityId: row.id,
+        label: row.name,
+        before: null,
+        afterRevision: row.revision,
+      });
+  });
+  return rows;
+}
+
 // story-data replaces the whole record on update, so every update starts from
 // a fresh read and overlays only the proposed fields. Sending the fields alone
 // would blank the rest, relationships included.
@@ -249,6 +305,7 @@ async function applyOne(
         (current) => repo.updateCharacter(storyId, { ...current, ...fields }),
         { kind: "character" },
         options.record,
+        options.rejectExisting,
       );
     case "place":
       return save(
@@ -262,6 +319,7 @@ async function applyOne(
         (current) => repo.updatePlace(storyId, { ...current, ...fields }),
         { kind: "place" },
         options.record,
+        options.rejectExisting,
       );
     case "plot":
       return save(
@@ -291,15 +349,8 @@ async function applyOne(
       return save(
         change,
         line.events,
-        (name) =>
-          repo.addEvent(storyId, line.id, {
-            ...DEFAULT_PLOT_EVENT_VALUES,
-            content: "",
-            orderIndex: line.events.length,
-            ...eventFields,
-            ...eventLinks(change),
-            name,
-          }),
+        () =>
+          repo.addEvent(storyId, line.id, newEvent(change, line.events.length)),
         (current) =>
           repo.updateEvent(storyId, line.id, {
             ...current,
@@ -314,9 +365,9 @@ async function applyOne(
 }
 
 /**
- * Apply an approved proposal, one request per change.
+ * Apply an approved proposal, grouping each new plot line with its events.
  *
- * There is no batch endpoint, so this is not atomic: it stops at the first
+ * The full proposal is not atomic: it stops at the first
  * change that does not save and reports the rest as skipped, so the writer and
  * the assistant both see exactly what landed.
  */
@@ -329,11 +380,40 @@ export async function applyStoryChanges(
   const results: StoryChangeResult[] = [];
   let halted = false;
   for (const [index, change] of proposal.changes.entries()) {
+    if (index < results.length) continue; // Already saved with its plot line.
     if (halted) {
       results.push({ index, status: "skipped" });
       continue;
     }
     try {
+      if (change.operation === "plot.create") {
+        const events: StoryChange[] = [];
+        for (const next of proposal.changes.slice(index + 1)) {
+          if (
+            next.operation !== "event.create" ||
+            next.plotLineId !== `new-plot:${index}`
+          )
+            break;
+          events.push(next);
+        }
+        if (events.length) {
+          const rows = await createPlotGroup(
+            storyId,
+            change,
+            events,
+            repo,
+            options.record,
+          );
+          for (const row of rows) {
+            results.push({
+              index: results.length,
+              status: "applied",
+              entityId: row.id,
+            });
+          }
+          continue;
+        }
+      }
       const entityId = await applyOne(storyId, change, repo, options);
       results.push({ index, status: "applied", entityId });
     } catch (error) {

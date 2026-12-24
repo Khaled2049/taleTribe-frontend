@@ -431,3 +431,75 @@ describe("story-change continuation", () => {
     ).toBeUndefined();
   });
 });
+
+describe("first plot line and chapter event", () => {
+  const proposal = proposeStoryChangesSchema.parse({
+    summary: "Explore Jason’s childhood",
+    changes: [
+      {
+        operation: "plot.create",
+        label: "Childhood",
+        fields: { name: "Childhood" },
+      },
+      {
+        operation: "event.create",
+        plotLineId: "new-plot:0",
+        label: "The notch",
+        fields: {
+          name: "The notch",
+          chapter: "Chapter 1",
+          content: "Father marks the table.",
+        },
+        boundChapter: { id: "ch-1", label: "Chapter 1" },
+      },
+    ],
+  });
+
+  it("saves both together with a bound chapter and records real ids for rewind", async () => {
+    const addPlotWithEvents = vi.fn(async () => wreck);
+    const repo = fakeRepo({ addPlotWithEvents });
+    const record = vi.fn();
+    const results = await applyStoryChanges(
+      "s",
+      proposal,
+      repo as unknown as StoryChangeRepo,
+      { record },
+    );
+    expect(addPlotWithEvents).toHaveBeenCalledWith(
+      "s",
+      expect.objectContaining({ name: "Childhood" }),
+      [
+        expect.objectContaining({
+          name: "The notch",
+          chapterId: "ch-1",
+          content: "Father marks the table.",
+          status: "planned",
+        }),
+      ],
+    );
+    expect(repo.addPlot).not.toHaveBeenCalled();
+    expect(repo.addEvent).not.toHaveBeenCalled();
+    expect(results.map((r) => r.entityId)).toEqual(["plot-1", "event-1"]);
+    expect(record.mock.calls.map(([item]) => item.entityId)).toEqual([
+      "plot-1",
+      "event-1",
+    ]);
+    expect(record.mock.calls[1][0].plotLineId).toBe("plot-1");
+  });
+
+  it("refuses to attach a retry to an existing namesake", async () => {
+    const addPlotWithEvents = vi.fn();
+    const repo = fakeRepo({
+      getPlots: async () => [{ ...wreck, name: "Childhood" }],
+      addPlotWithEvents,
+    });
+    const results = await applyStoryChanges(
+      "s",
+      proposal,
+      repo as unknown as StoryChangeRepo,
+    );
+    expect(results.map((r) => r.status)).toEqual(["stale", "skipped"]);
+    expect(addPlotWithEvents).not.toHaveBeenCalled();
+    expect(repo.addEvent).not.toHaveBeenCalled();
+  });
+});

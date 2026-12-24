@@ -21,7 +21,7 @@ export function useOwnerStories(uid: string | undefined) {
   });
 }
 
-export const OWNER_STORY_PAGE_SIZE = 24;
+export const OWNER_STORY_PAGE_SIZE = 5;
 
 export const ownerStoryPagesQuery = (uid: string) =>
   infiniteQueryOptions({
