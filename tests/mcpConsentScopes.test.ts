@@ -20,20 +20,15 @@ describe("describeScopes", () => {
     ]);
   });
 
-  it("stops claiming read-only once a write scope is requested", () => {
-    const copy = describeScopes(["stories:read", "stories:write"]);
-    expect(copy.withheld).not.toContain("Edit or delete anything");
-    // Unrelated reassurances still stand.
-    expect(copy.withheld).toContain("Spend your AI credits");
-    expect(copy.withheld).toContain("See other writers' unpublished work");
-  });
-
-  it("describes what a write scope lets the app do, not just what it removes", () => {
+  it("describes write grants and drops the read-only claim while keeping other reassurances", () => {
     const copy = describeScopes(["stories:read", "stories:write"]);
     expect(copy.grants).toContain(
       "Create, edit, and delete your stories and chapters",
     );
     expect(copy.unrecognized).toEqual([]);
+    expect(copy.withheld).not.toContain("Edit or delete anything");
+    expect(copy.withheld).toContain("Spend your AI credits");
+    expect(copy.withheld).toContain("See other writers' unpublished work");
   });
 
   it("keeps every gating scope describable", () => {

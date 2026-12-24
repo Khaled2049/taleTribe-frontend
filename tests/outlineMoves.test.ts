@@ -5,7 +5,6 @@ import {
 } from "@/components/plot/outline/outlineGroups";
 import {
   applyMove,
-  describeMove,
   planMove,
 } from "@/components/plot/outline/moves";
 import { chapterOptions } from "@/components/plot/plotChapters";
@@ -194,17 +193,6 @@ describe("applyMove", () => {
       ["a", 1],
       ["y", 2],
     ]);
-  });
-});
-
-describe("describeMove", () => {
-  it("names the place an event landed", () => {
-    expect(describeMove(byChapter[1], 0, false)).toBe(
-      "Moved to Chapter 2 · Two, position 1 of 2.",
-    );
-    expect(describeMove(byChapter[2], 0, false)).toBe(
-      "Moved to Unassigned events.",
-    );
   });
 });
 

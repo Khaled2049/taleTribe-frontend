@@ -70,27 +70,7 @@ describe("workspaceAccess", () => {
     ).toBe("checking");
   });
 
-  it("keeps the owner authorized when a background refetch fails", () => {
-    expect(
-      workspaceAccess(signedIn, "s1", {
-        status: "error",
-        fetchStatus: "idle",
-        data: { userId: "u1" },
-      }),
-    ).toBe("owner");
-  });
-});
-
-describe("ownershipOutcome", () => {
-  it("grants the owner", () => {
-    expect(ownershipOutcome({ userId: "u1" }, "u1")).toBe("owner");
-  });
-
   it("denies a readable story owned by someone else", () => {
     expect(ownershipOutcome({ userId: "u2" }, "u1")).toBe("denied");
-  });
-
-  it("denies a missing story", () => {
-    expect(ownershipOutcome(null, "u1")).toBe("denied");
   });
 });

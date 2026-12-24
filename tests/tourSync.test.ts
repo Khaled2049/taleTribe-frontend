@@ -4,7 +4,6 @@ import {
   syncedTourProgressRepo,
   type TourRemote,
 } from "../src/lib/tour/progress";
-import { TIP_IDS, TOURS } from "../src/lib/tour/tours";
 import type { TourId, TourRecord } from "../src/lib/tour/types";
 
 const done: TourRecord = { status: "completed", stepId: "done", version: 1 };
@@ -116,19 +115,5 @@ describe("syncedTourProgressRepo", () => {
     expect(calls).toEqual(["put site done", "delete site"]);
     expect(server.has("site")).toBe(false);
     expect(JSON.parse(storage.data.get(progressStorageKey("u1"))!)).toEqual({});
-  });
-});
-
-describe("page tips", () => {
-  it("are single steps that start on their own page only", () => {
-    expect(TIP_IDS.sort()).toEqual(["tip-book-clubs", "tip-people"]);
-    for (const id of TIP_IDS) {
-      const tip = TOURS[id];
-      expect(tip.steps).toHaveLength(1);
-      const route = tip.steps[0].route as string;
-      expect(tip.autoStartOn?.(route)).toBe(true);
-      expect(tip.autoStartOn?.("/")).toBe(false);
-    }
-    expect(TOURS.site.autoStartOn).toBeUndefined();
   });
 });

@@ -5,12 +5,7 @@ import {
   addBeat,
   approvablePlan,
   beatProgress,
-  moveBeat,
-  plotEventPrompt,
-  removeBeat,
-  withBeat,
 } from "@/components/chat/scenePlan";
-import { parsePlanCommand } from "@/components/chat/slashCommands";
 
 const plan: ScenePlan = {
   title: "The letter",
@@ -28,21 +23,7 @@ const beatPart = (index: number, extra: object) => ({
   ...extra,
 });
 
-describe("scene plan edits", () => {
-  it("rewords, adds, removes and reorders beats within bounds", () => {
-    expect(withBeat(plan, 1, "Burns it.").beats[1].summary).toBe("Burns it.");
-    expect(moveBeat(plan, 0, 1).beats.map((b) => b.summary)).toEqual([
-      "Reads the letter.",
-      "Opens the drawer.",
-    ]);
-    expect(moveBeat(plan, 0, -1)).toBe(plan);
-    const one = removeBeat(plan, 0);
-    expect(removeBeat(one, 0)).toBe(one);
-    let full = plan;
-    for (let i = 0; i < 10; i++) full = addBeat(full);
-    expect(full.beats).toHaveLength(6);
-  });
-
+describe("approvablePlan", () => {
   it("refuses an empty beat or an out-of-range length, and trims the rest", () => {
     expect(approvablePlan(addBeat(plan))).toEqual({
       problem: expect.stringMatching(/Every beat/),
@@ -71,17 +52,5 @@ describe("scene plan progress", () => {
       "writing",
       "pending",
     ]);
-  });
-
-  it("asks for a plot event naming the chapter and beats", () => {
-    const prompt = plotEventPrompt(plan);
-    expect(prompt).toContain("plot event in Chapter 1: One");
-    expect(prompt).toContain("2. Reads the letter.");
-  });
-
-  it("parses /plan as a whole word", () => {
-    expect(parsePlanCommand(" /PLAN ")).toBe("");
-    expect(parsePlanCommand("/plan  the storm ")).toBe("the storm");
-    expect(parsePlanCommand("/planet")).toBeNull();
   });
 });

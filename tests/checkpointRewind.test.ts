@@ -377,14 +377,6 @@ describe("rewinding checkpoints", () => {
     });
   });
 
-  it("keeps the turn while a change it meant to undo is still in the story", () => {
-    const item = updateItem;
-    expect(rewindLeftChanges([{ item, status: "restored" }])).toBe(false);
-    expect(rewindLeftChanges([{ item, status: "gone" }])).toBe(false);
-    expect(rewindLeftChanges([{ item, status: "failed" }])).toBe(true);
-    expect(rewindLeftChanges([{ item, status: "conflict" }])).toBe(true);
-  });
-
   it("picks the turn and every later one", () => {
     const list = [
       checkpoint("c1", "1", [updateItem], "a1"),

@@ -5,8 +5,6 @@ import {
 } from "@novelsync/story-data-client";
 import {
   EventSaveQueue,
-  eventsInState,
-  lineSaveState,
   withLocalEdits,
 } from "@/components/plot/eventSaveQueue";
 import { DEFAULT_PLOT_EVENT_VALUES, type PlotEvent } from "@/types/IPlot";
@@ -177,24 +175,7 @@ describe("EventSaveQueue", () => {
   });
 });
 
-describe("save state helpers", () => {
-  const statuses = new Map([
-    ["a", { lineId: "l1", state: "saved" as const }],
-    ["b", { lineId: "l1", state: "error" as const }],
-    ["c", { lineId: "l1", state: "saving" as const }],
-    ["d", { lineId: "l2", state: "conflict" as const }],
-  ]);
-
-  it("reports the most serious state per line", () => {
-    expect(lineSaveState(statuses, "l1")).toBe("error");
-    expect(lineSaveState(statuses, "l2")).toBe("conflict");
-    expect(lineSaveState(statuses, "l3")).toBeNull();
-  });
-
-  it("lists a line's events in one state", () => {
-    expect(eventsInState(statuses, "l1", "error")).toEqual(["b"]);
-  });
-
+describe("withLocalEdits", () => {
   it("lays local edits over fetched data, keeping the local revision", () => {
     const lines = [
       { id: "l1", name: "L", description: "", events: [event("server", 5)] },

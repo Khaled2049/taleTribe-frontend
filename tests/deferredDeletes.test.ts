@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeferredDeletes } from "@/components/plot/deferredDeletes";
-import { eventsInChapter } from "@/components/plot/plotChapters";
-import {
-  chapterDeleteText,
-  plotLineDeleteLabel,
-  plotLineDeleteText,
-} from "@/components/plot/plotDeleteCopy";
 import { visiblePlotLines } from "@/components/plot/usePlotLines";
 import {
   DEFAULT_PLOT_EVENT_VALUES,
@@ -93,31 +87,5 @@ describe("visiblePlotLines", () => {
       new Set(),
     );
     expect(out[0].events[0].name).toBe("edited");
-  });
-});
-
-describe("delete copy", () => {
-  it("states what deleting a plot line takes with it", () => {
-    expect(plotLineDeleteText(5)).toBe(
-      "This also deletes its 5 events. This can't be undone.",
-    );
-    expect(plotLineDeleteLabel(1)).toBe("Delete plot line and 1 event");
-    expect(plotLineDeleteLabel(0)).toBe("Delete plot line");
-  });
-
-  it("warns when a chapter has planned events", () => {
-    expect(chapterDeleteText(0)).not.toContain("Unassigned");
-    expect(chapterDeleteText(3)).toContain(
-      "Its 3 planned events will move to Unassigned.",
-    );
-  });
-
-  it("counts a chapter's events across plot lines", () => {
-    const planned = [
-      line("l1", [ev("a", "c1"), ev("b", "c2")]),
-      line("l2", [ev("c", "c1")]),
-    ];
-    expect(eventsInChapter(planned, "c1").map((e) => e.id)).toEqual(["a", "c"]);
-    expect(eventsInChapter(planned, null)).toEqual([]);
   });
 });

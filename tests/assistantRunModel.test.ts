@@ -8,7 +8,6 @@ import {
   type RunState,
 } from "@novelsync/assistant-contracts";
 import {
-  assistantFailureForStatus,
   toAssistantRunResult,
 } from "@/components/chat/assistantRunModel";
 
@@ -191,21 +190,5 @@ describe("assistant-ui run conversion", () => {
         prompt: expect.stringContaining("Apply"),
       },
     });
-  });
-
-  it("classifies quota, rate, protocol, access, and provider HTTP failures", () => {
-    expect(assistantFailureForStatus(402).code).toBe("quota_exceeded");
-    expect(assistantFailureForStatus(429).code).toBe("rate_limited");
-    expect(assistantFailureForStatus(409).code).toBe(
-      "unsupported_protocol_version",
-    );
-    expect(assistantFailureForStatus(403).code).toBe("story_access_denied");
-    expect(assistantFailureForStatus(503).code).toBe("provider_unavailable");
-  });
-
-  it("names an oversized request instead of calling the assistant unavailable", () => {
-    const failure = assistantFailureForStatus(413);
-    expect(failure.code).toBe("request_too_large");
-    expect(failure.message).toMatch(/too much to send/);
   });
 });

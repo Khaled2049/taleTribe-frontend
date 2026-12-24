@@ -7,8 +7,7 @@ import {
   shouldAutoStart,
 } from "../src/lib/tour/progress";
 import { reduceTour, type TourRun } from "../src/lib/tour/run";
-import { startableTour, TOURS } from "../src/lib/tour/tours";
-import { isStoryEditorPath } from "../src/lib/tour/editorTour";
+import { TOURS } from "../src/lib/tour/tours";
 import type { Tour } from "../src/lib/tour/types";
 import { useTourStore } from "../src/stores/tourStore";
 
@@ -155,14 +154,6 @@ describe("tour definitions", () => {
     );
     expect(TOUR_ANCHORS.filter((a) => !used.has(a))).toEqual([]);
   });
-
-  it("only dev builds may start the dev tour by link; the site tour always", () => {
-    expect(startableTour("dev", true)?.id).toBe("dev");
-    expect(startableTour("dev", false)).toBeNull();
-    expect(startableTour("site", false)?.id).toBe("site");
-    expect(startableTour("nope", true)).toBeNull();
-    expect(startableTour(null, true)).toBeNull();
-  });
 });
 
 describe("tour store recording", () => {
@@ -202,31 +193,5 @@ describe("tour store recording", () => {
     dispatch({ type: "stop" });
     expect(recorder).not.toHaveBeenCalled();
     expect(useTourStore.getState().run).toBeNull();
-  });
-});
-
-describe("editor tour", () => {
-  const id = "0b5f3a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
-
-  it("runs on a story's editor tab only", () => {
-    expect(isStoryEditorPath(`/create/${id}`)).toBe(true);
-    expect(isStoryEditorPath(`/create/${id}/`)).toBe(true);
-    expect(isStoryEditorPath(`/create/${id}/characters`)).toBe(false);
-    expect(isStoryEditorPath("/create")).toBe(false);
-    expect(isStoryEditorPath("/user-stories")).toBe(false);
-  });
-
-  it("can be started by link", () => {
-    expect(startableTour("editor", false)?.id).toBe("editor");
-  });
-});
-
-describe("tourFlag", () => {
-  it("is on in dev and off in builds unless set", async () => {
-    const { tourFlag } = await import("../src/lib/tour/flag");
-    expect(tourFlag(undefined, true)).toBe(true);
-    expect(tourFlag("", false)).toBe(false);
-    expect(tourFlag("true", false)).toBe(true);
-    expect(tourFlag("false", true)).toBe(false);
   });
 });

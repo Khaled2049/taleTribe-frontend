@@ -317,52 +317,26 @@ describe("local /help command", () => {
     ]);
   });
 
-  it("answers /help without touching the network", async () => {
+  it("answers /help locally with flag-gated capabilities and never lists research_web", async () => {
     const fetcher = vi.fn(async () => {
       throw new Error("the help command must not reach the server");
     }) as unknown as typeof fetch;
 
-    const results = await runAdapter(adapterFor(fetcher), "  /HELP ");
-
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(results).toHaveLength(1);
-    const metadata = results[0].metadata?.custom
-      ?.novelsync as AssistantMessageMetadata;
-    expect(metadata.kind).toBe("local_help");
-    expect(metadata.runId).toBeNull();
-    expect(metadata.usage.modelCalls).toBe(0);
-    expect(results[0].status).toEqual({ type: "complete", reason: "stop" });
-    expect(metadata.help?.capabilities.length).toBeGreaterThan(0);
-  });
-
-  it("hides the edit capability when the server flag is off", async () => {
-    const fetcher = vi.fn() as unknown as typeof fetch;
-    const [enabled] = await runAdapter(adapterFor(fetcher, true), "/help");
+    const [enabled] = await runAdapter(adapterFor(fetcher, true), "  /HELP ");
     const [disabled] = await runAdapter(adapterFor(fetcher, false), "/help");
-    const gates = (result: (typeof enabled)["metadata"]) =>
-      (
-        result?.custom?.novelsync as AssistantMessageMetadata
-      ).help?.capabilities.map((capability) => capability.gate) ?? [];
+    expect(fetcher).not.toHaveBeenCalled();
 
-    expect(gates(enabled.metadata)).toContain("edits");
-    expect(gates(disabled.metadata)).not.toContain("edits");
-    // research_web has no executor and run.py hardcodes it off, so it is never
-    // listed regardless of the edit flag.
-    expect(gates(enabled.metadata)).not.toContain("research");
-  });
-
-  it("never lists a tool the run loop would not offer", async () => {
-    const [result] = await runAdapter(
-      adapterFor(vi.fn() as unknown as typeof fetch),
-      "/help",
-    );
-    const metadata = result.metadata?.custom
+    const metaEnabled = enabled.metadata?.custom
       ?.novelsync as AssistantMessageMetadata;
-    const described = (metadata.help?.capabilities ?? []).flatMap(
-      (capability) => capability.tools,
-    );
-    expect(described).not.toContain("research_web");
-    expect(described).toContain("search_story");
+    const metaDisabled = disabled.metadata?.custom
+      ?.novelsync as AssistantMessageMetadata;
+    expect(metaEnabled.kind).toBe("local_help");
+    expect(metaEnabled.runId).toBeNull();
+    expect(metaEnabled.help?.capabilities.map((c) => c.gate)).toContain("edits");
+    expect(metaDisabled.help?.capabilities.map((c) => c.gate)).not.toContain("edits");
+    const tools = (metaEnabled.help?.capabilities ?? []).flatMap((c) => c.tools);
+    expect(tools).not.toContain("research_web");
+    expect(tools).toContain("search_story");
   });
 
   it("sends a prompt that merely starts with a slash to the assistant", async () => {

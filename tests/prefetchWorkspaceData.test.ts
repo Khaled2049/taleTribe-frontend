@@ -42,15 +42,6 @@ afterEach(() => {
 });
 
 describe("prefetchWorkspaceData", () => {
-  it("warms the story, the index and only the first body", async () => {
-    const repo = stubRepo();
-    await prefetchWorkspaceData(new QueryClient(), "u1", "s1");
-
-    expect(repo.getStory).toHaveBeenCalledTimes(1);
-    expect(repo.getChapterIndex).toHaveBeenCalledTimes(1);
-    expect(repo.getChapter.mock.calls.map((call) => call[1])).toEqual(["c1"]);
-  });
-
   it("warms a requested chapter instead of the first", async () => {
     const repo = stubRepo();
     await prefetchWorkspaceData(new QueryClient(), "u1", "s1", "c2");

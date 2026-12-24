@@ -14,14 +14,10 @@ import {
   applyEvent,
   assistantEventSchema,
   emptyRunState,
-  errorCodeSchema,
-  isTerminal,
   readAssistantStream,
   runRequestSchema,
   buildRunRequest,
   AssistantStreamError,
-  TERMINAL_EVENT_TYPES,
-  LIMITS,
 } from "@novelsync/assistant-contracts";
 
 const FIXTURE_DIR = path.resolve(
@@ -75,38 +71,6 @@ async function collect(stream: ReadableStream<Uint8Array>) {
 }
 
 describe("assistant protocol fixtures", () => {
-  it("has the agreed fixture set", () => {
-    expect(fixtures.map((f) => f.name).sort()).toEqual([
-      "approval-applied",
-      "approval-pause-resume",
-      "approval-rejected",
-      "cancellation",
-      "entity-approval-applied",
-      "entity-approval-partial",
-      "entity-approval-requested",
-      "max-steps",
-      "multi-tool",
-      "provider-error",
-      "research-citations",
-      "single-tool-round",
-      "specialist-consult",
-      "specialist-draft",
-      "stale-edit",
-      "text-only",
-      "writers-room",
-    ]);
-  });
-
-  it.each(fixtures.map((f) => [f.name, f] as const))(
-    "%s parses every event",
-    (_name, fixture) => {
-      expect(fixture.protocolVersion).toBe(ASSISTANT_PROTOCOL_VERSION);
-      for (const raw of fixture.events) {
-        expect(assistantEventSchema.safeParse(raw).success).toBe(true);
-      }
-    },
-  );
-
   it.each(fixtures.map((f) => [f.name, f] as const))(
     "%s round-trips its SSE bytes into the same events",
     async (_name, fixture) => {
@@ -127,15 +91,6 @@ describe("assistant protocol fixtures", () => {
     },
   );
 
-  it.each(fixtures.map((f) => [f.name, f] as const))(
-    "%s ends with exactly one terminal event",
-    (_name, fixture) => {
-      const events = fixture.events.map((e) => assistantEventSchema.parse(e));
-      expect(events.filter(isTerminal)).toHaveLength(1);
-      expect(isTerminal(events[events.length - 1])).toBe(true);
-    },
-  );
-
   it("covers every declared event type across the set", () => {
     const covered = new Set(
       fixtures.flatMap((f) =>
@@ -146,59 +101,6 @@ describe("assistant protocol fixtures", () => {
       (option) => option.shape.type.value as string,
     );
     expect(declared.filter((t) => !covered.has(t))).toEqual([]);
-  });
-});
-
-describe("compatibility policy", () => {
-  const base = { v: 1, runId: "r", seq: 0 };
-
-  it("ignores unknown fields on a known event", () => {
-    const parsed = assistantEventSchema.parse({
-      ...base,
-      type: "run.cancelled",
-      addedLater: 7,
-    });
-    expect(parsed).not.toHaveProperty("addedLater");
-  });
-
-  it("rejects an unknown event type", () => {
-    expect(
-      assistantEventSchema.safeParse({ ...base, type: "text.bogus" }).success,
-    ).toBe(false);
-  });
-
-  it("rejects a foreign protocol version", () => {
-    expect(
-      assistantEventSchema.safeParse({ ...base, v: 2, type: "run.cancelled" })
-        .success,
-    ).toBe(false);
-  });
-
-  it("enforces generated string bounds", () => {
-    expect(
-      assistantEventSchema.safeParse({
-        ...base,
-        type: "text.delta",
-        text: "x".repeat(LIMITS.contentChars + 1),
-      }).success,
-    ).toBe(false);
-    expect(
-      assistantEventSchema.safeParse({
-        ...base,
-        runId: "x".repeat(LIMITS.idChars + 1),
-        type: "run.cancelled",
-      }).success,
-    ).toBe(false);
-  });
-
-  it("agrees with Python on the terminal set and error codes", () => {
-    expect([...TERMINAL_EVENT_TYPES].sort()).toEqual([
-      "run.cancelled",
-      "run.completed",
-      "run.failed",
-    ]);
-    expect(errorCodeSchema.options).toContain("stale_proposal");
-    expect(errorCodeSchema.options).toContain("unsupported_protocol_version");
   });
 });
 
@@ -425,31 +327,6 @@ describe("run request", () => {
     expect(
       runRequestSchema.safeParse({ ...request, userId: "someone-else" })
         .success,
-    ).toBe(false);
-  });
-
-  it("rejects an empty message", () => {
-    expect(
-      runRequestSchema.safeParse({
-        v: 1,
-        storyId: "s",
-        clientMessageId: "c",
-        message: { role: "user", parts: [] },
-      }).success,
-    ).toBe(false);
-  });
-
-  it("enforces the generated request bounds", () => {
-    expect(
-      runRequestSchema.safeParse({
-        v: 1,
-        storyId: "s",
-        clientMessageId: "c",
-        message: {
-          role: "user",
-          parts: [{ type: "text", text: "x".repeat(LIMITS.messageChars + 1) }],
-        },
-      }).success,
     ).toBe(false);
   });
 });

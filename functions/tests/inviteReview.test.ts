@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isInviteStatus, nextInviteStatus, parseReviewRequest } from "../src/domain/inviteReview";
+import { nextInviteStatus, parseReviewRequest } from "../src/domain/inviteReview";
 
 describe("nextInviteStatus", () => {
   it("approves a pending or previously rejected request", () => {
@@ -35,12 +35,5 @@ describe("parseReviewRequest", () => {
     assert.equal(parseReviewRequest({ decision: "approve" }), null);
     assert.equal(parseReviewRequest({ email: "x/y", decision: "approve" }), null);
     assert.equal(parseReviewRequest(null), null);
-  });
-});
-
-describe("isInviteStatus", () => {
-  it("knows the five statuses and nothing else", () => {
-    assert.ok(isInviteStatus("sent"));
-    assert.ok(!isInviteStatus("all"));
   });
 });

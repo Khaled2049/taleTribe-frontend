@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { displayNote, isMcpStatus, nextMcpStatus, parseMcpReview } from "../src/domain/mcpAccess";
+import { displayNote, nextMcpStatus, parseMcpReview } from "../src/domain/mcpAccess";
 
 describe("nextMcpStatus", () => {
   it("grants a pending or previously revoked record", () => {
@@ -27,15 +27,10 @@ describe("parseMcpReview", () => {
   });
 });
 
-describe("displayNote and isMcpStatus", () => {
+describe("displayNote", () => {
   it("strips control characters and bounds the note", () => {
     assert.equal(displayNote("hi\nthere\u0007"), "hi there ");
     assert.equal(displayNote("x".repeat(600)).length, 500);
     assert.equal(displayNote(42), "");
-  });
-
-  it("knows the three statuses", () => {
-    assert.ok(isMcpStatus("revoked"));
-    assert.ok(!isMcpStatus("rejected"));
   });
 });

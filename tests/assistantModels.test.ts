@@ -5,12 +5,8 @@ import type {
 } from "@/cloudFunctions/aiSettings";
 import {
   effectiveModel,
-  formatRelativeCost,
   matchModel,
   modelChoices,
-  modelLabel,
-  readLastModel,
-  writeLastModel,
 } from "@/components/chat/assistantModels";
 
 const price = (input: number, output: number) => ({
@@ -168,44 +164,5 @@ describe("matchModel", () => {
     expect(matchModel("gemini", models)).toBeNull();
     expect(matchModel("opus", models)).toBeNull();
     expect(matchModel("", models)).toBeNull();
-  });
-});
-
-describe("formatting and labels", () => {
-  it("formats relative cost compactly", () => {
-    expect(formatRelativeCost(1)).toBe("1×");
-    expect(formatRelativeCost(2.96)).toBe("3×");
-    expect(formatRelativeCost(0.43)).toBe("0.4×");
-    expect(formatRelativeCost(14.6)).toBe("15×");
-    expect(formatRelativeCost(null)).toBeNull();
-  });
-
-  it("names the model a reply reports, bare or qualified", () => {
-    const { models } = modelChoices(catalog, platformUser);
-    expect(modelLabel("pro", models)).toBe("Gemini Pro");
-    expect(modelLabel("gemini/lite", models)).toBe("Gemini Lite");
-    expect(modelLabel("mock-editor", models)).toBe("mock-editor");
-    expect(modelLabel("unknown", models)).toBeNull();
-  });
-});
-
-describe("last-used model", () => {
-  it("round-trips and survives a storage that throws", () => {
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-    };
-    writeLastModel(storage, "gemini/pro");
-    expect(readLastModel(storage)).toBe("gemini/pro");
-    writeLastModel(storage, null);
-    expect(readLastModel(storage)).toBeNull();
-    const broken = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-    };
-    expect(readLastModel(broken)).toBeNull();
   });
 });

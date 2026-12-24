@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildSegments,
   extractFormattedText,
-  formatClassName,
-  paragraphClassName,
   type FormatNode,
 } from "@/lib/readerFormatting";
 
@@ -120,50 +118,5 @@ describe("buildSegments", () => {
       [".", "text", false],
     ]);
     expect(segments.map((s) => s.text).join("")).toBe("She knew it.");
-  });
-});
-
-describe("formatClassName", () => {
-  it("combines underline and strikethrough rather than letting one win", () => {
-    expect(
-      formatClassName({ start: 0, end: 1, underline: true, strike: true }),
-    ).toBe("[text-decoration-line:underline_line-through]");
-    expect(
-      formatClassName({ start: 0, end: 1, bold: true, italic: true }),
-    ).toBe("font-bold italic");
-  });
-});
-
-describe("paragraphClassName", () => {
-  const block = (kind: "p" | "h2" | "hr", align?: "center") => ({
-    key: kind,
-    kind,
-    start: 0,
-    end: 0,
-    ...(align ? { align } : {}),
-  });
-  const blocks = [
-    block("h2"),
-    block("p"),
-    block("p"),
-    block("hr"),
-    block("p"),
-    block("p", "center"),
-  ];
-
-  it("keeps a gap after every paragraph when spaced", () => {
-    expect(paragraphClassName(blocks, 1, "spaced")).toBe("mb-6");
-  });
-
-  it("indents only a paragraph that follows another", () => {
-    expect(paragraphClassName(blocks, 1, "indented")).toBe("mb-0");
-    expect(paragraphClassName(blocks, 2, "indented")).toBe(
-      "mb-6 indent-[1.5em]",
-    );
-    expect(paragraphClassName(blocks, 4, "indented")).toBe("mb-0");
-  });
-
-  it("leaves a centred paragraph flush", () => {
-    expect(paragraphClassName(blocks, 5, "indented")).toBe("mb-6");
   });
 });

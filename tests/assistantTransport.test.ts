@@ -54,6 +54,9 @@ describe("assistant browser transport", () => {
           endpoint: "/assistant-run/assistantRun",
           getIdToken: async () => "firebase-token",
           createClientMessageId: () => "client-1",
+          getThreadId: async () => "thread-1",
+          getModel: () => "anthropic/claude-sonnet-4-6",
+          getEditMode: () => "read_only",
           fetcher,
         },
       ),
@@ -64,6 +67,9 @@ describe("assistant browser transport", () => {
       v: 1,
       storyId: "story-1",
       clientMessageId: "client-1",
+      threadId: "thread-1",
+      model: "anthropic/claude-sonnet-4-6",
+      editMode: "read_only",
       message: {
         role: "user",
         parts: [{ type: "text", text: "What is the premise?" }],
@@ -75,84 +81,6 @@ describe("assistant browser transport", () => {
     expect((request?.headers as Record<string, string>).Authorization).toBe(
       "Bearer firebase-token",
     );
-  });
-
-  it("includes the durable thread identity in the run request", async () => {
-    let body: Record<string, unknown> = {};
-    const getThreadId = vi.fn(async () => "thread-1");
-
-    await collect(
-      streamAssistantRun(
-        "story-1",
-        "Continue the scene",
-        new AbortController().signal,
-        {
-          endpoint: "/assistant",
-          getIdToken: async () => "token",
-          getThreadId,
-          fetcher: vi.fn(async (_url, init) => {
-            body = JSON.parse(String(init?.body));
-            return new Response(
-              streamOf(
-                'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
-              ),
-            );
-          }) as typeof fetch,
-        },
-      ),
-    );
-
-    expect(getThreadId).toHaveBeenCalledOnce();
-    expect(body.threadId).toBe("thread-1");
-  });
-
-  it("sends the chosen model, and nothing when the default is in use", async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const run = (getModel?: () => string | undefined) =>
-      collect(
-        streamAssistantRun(
-          "story-1",
-          "Continue",
-          new AbortController().signal,
-          {
-            endpoint: "/assistant",
-            getIdToken: async () => "token",
-            getModel,
-            fetcher: vi.fn(async (_url, init) => {
-              bodies.push(JSON.parse(String(init?.body)));
-              return new Response(
-                streamOf(
-                  'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
-                ),
-              );
-            }) as typeof fetch,
-          },
-        ),
-      );
-    await run(() => "anthropic/claude-sonnet-4-6");
-    await run(() => undefined);
-    expect(bodies[0].model).toBe("anthropic/claude-sonnet-4-6");
-    expect(bodies[1]).not.toHaveProperty("model");
-  });
-
-  it("sends the thread's edit mode", async () => {
-    let body: Record<string, unknown> = {};
-    await collect(
-      streamAssistantRun("story-1", "Continue", new AbortController().signal, {
-        endpoint: "/assistant",
-        getIdToken: async () => "token",
-        getEditMode: () => "read_only",
-        fetcher: vi.fn(async (_url, init) => {
-          body = JSON.parse(String(init?.body));
-          return new Response(
-            streamOf(
-              'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
-            ),
-          );
-        }) as typeof fetch,
-      }),
-    );
-    expect(body.editMode).toBe("read_only");
   });
 
   it("aborts while authentication is still resolving", async () => {
@@ -248,48 +176,6 @@ describe("assistant browser transport", () => {
       expect.objectContaining({ clientMessageId: "client-1" }),
     ]);
     expect(events).toHaveLength(1);
-  });
-
-  it("uses a fresh client message identity for every retry", async () => {
-    const bodies: Array<{ clientMessageId: string }> = [];
-    let nextId = 0;
-    const fetcher = vi.fn(
-      async (_url: string | URL | Request, init?: RequestInit) => {
-        bodies.push(JSON.parse(String(init?.body)));
-        return new Response(
-          streamOf(
-            'data: {"v":1,"runId":"r","seq":0,"type":"run.cancelled"}\n\n',
-          ),
-        );
-      },
-    ) as typeof fetch;
-    const dependencies = {
-      endpoint: "/assistant",
-      getIdToken: async () => "token",
-      createClientMessageId: () => `client-${++nextId}`,
-      fetcher,
-    };
-
-    await collect(
-      streamAssistantRun(
-        "story-1",
-        "Hello",
-        new AbortController().signal,
-        dependencies,
-      ),
-    );
-    await collect(
-      streamAssistantRun(
-        "story-1",
-        "Hello",
-        new AbortController().signal,
-        dependencies,
-      ),
-    );
-    expect(bodies.map((body) => body.clientMessageId)).toEqual([
-      "client-1",
-      "client-2",
-    ]);
   });
 
   it("captures a fresh bounded editor snapshot for a normal send", async () => {

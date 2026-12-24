@@ -4,7 +4,6 @@ import { toSigners } from "../src/lib/guestbookSigners";
 
 const OWNER = "owner-uid";
 const VIEWER = "viewer-uid";
-
 let seq = 0;
 
 const entry = (
@@ -24,64 +23,31 @@ const entry = (
 });
 
 describe("toSigners", () => {
-  it("collapses repeat signers into one row and counts their posts", () => {
+  it("collapses repeat signers, keeps newest timestamp, and preserves newest-first order", () => {
+    const newest = new Date("2026-08-26T12:00:00Z");
+    const older = new Date("2026-01-01T00:00:00Z");
     const signers = toSigners(
-      [entry("a", "ana"), entry("b", "bo"), entry("a", "ana")],
+      [
+        entry("a", "ana", newest),
+        entry("b", "bo"),
+        entry("a", "ana", older),
+        entry("b", "bo"),
+        entry("b", "bo"),
+      ],
       new Set([OWNER]),
     );
     expect(signers.map((s) => s.id)).toEqual(["a", "b"]);
     expect(signers[0].posts).toBe(2);
-    expect(signers[1].posts).toBe(1);
+    expect(signers[0].latest).toBe(newest);
+    expect(signers[1].posts).toBe(3);
   });
 
-  it("keeps the newest post as a signer's timestamp", () => {
-    const newest = new Date("2026-08-26T12:00:00Z");
-    const older = new Date("2026-01-01T00:00:00Z");
-    // Entries arrive newest-first, so the first sighting is the latest post.
-    const [signer] = toSigners(
-      [entry("a", "ana", newest), entry("a", "ana", older)],
-      new Set([OWNER]),
-    );
-    expect(signer.latest).toBe(newest);
-  });
-
-  it("preserves newest-first order rather than sorting by post count", () => {
+  it("excludes specified ids, missing author ids, and handles empty input", () => {
     const signers = toSigners(
-      [entry("a", "ana"), entry("b", "bo"), entry("b", "bo"), entry("b", "bo")],
-      new Set([OWNER]),
-    );
-    expect(signers.map((s) => s.id)).toEqual(["a", "b"]);
-  });
-
-  it("excludes the owner — you are already on their page", () => {
-    const signers = toSigners(
-      [entry(OWNER, "owner"), entry("a", "ana")],
-      new Set([OWNER]),
-    );
-    expect(signers.map((s) => s.id)).toEqual(["a"]);
-  });
-
-  it("excludes the viewer, who cannot follow themselves", () => {
-    const signers = toSigners(
-      [entry(VIEWER, "me"), entry("a", "ana")],
+      [entry(OWNER, "owner"), entry(VIEWER, "me"), entry("", "ghost"), entry("a", "ana")],
       new Set([OWNER, VIEWER]),
     );
     expect(signers.map((s) => s.id)).toEqual(["a"]);
-  });
-
-  it("skips entries with no author id", () => {
-    const signers = toSigners(
-      [entry("", "ghost"), entry("a", "ana")],
-      new Set([OWNER]),
-    );
-    expect(signers.map((s) => s.id)).toEqual(["a"]);
-  });
-
-  it("returns nothing when the owner is the only signer", () => {
-    expect(toSigners([entry(OWNER, "owner")], new Set([OWNER]))).toEqual([]);
-  });
-
-  it("handles an empty guestbook", () => {
     expect(toSigners([], new Set([OWNER]))).toEqual([]);
   });
 });

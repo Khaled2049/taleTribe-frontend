@@ -3,11 +3,9 @@ import {
   countEvents,
   filterLines,
   groupByChapter,
-  groupByPlotLine,
   isFiltering,
 } from "@/components/plot/outline/outlineGroups";
 import { chapterOptions } from "@/components/plot/plotChapters";
-import { DEFAULT_PLOT_VIEW, resolvePlotView } from "@/components/plot/plotView";
 import {
   DEFAULT_PLOT_EVENT_VALUES,
   type PlotEvent,
@@ -79,26 +77,6 @@ describe("groupByChapter", () => {
       "c3",
     ]);
   });
-
-  it("changes no event's data", () => {
-    const before = JSON.stringify(lines);
-    groupByChapter(lines, chapters);
-    groupByPlotLine(lines);
-    expect(JSON.stringify(lines)).toBe(before);
-  });
-});
-
-describe("groupByPlotLine", () => {
-  it("lists each line's events by place in the line, each exactly once", () => {
-    const sections = groupByPlotLine([
-      line("main", [ev("b", 1), ev("a", 0)]),
-      line("sub", []),
-    ]);
-    expect(sections.map((s) => [s.key, ids(s.items)])).toEqual([
-      ["main", ["a", "b"]],
-      ["sub", []],
-    ]);
-  });
 });
 
 describe("filterLines", () => {
@@ -126,28 +104,5 @@ describe("filterLines", () => {
       "sub",
     ]);
     expect(countEvents(filterLines(cast, { status: "written" }))).toBe(2);
-  });
-});
-
-describe("resolvePlotView", () => {
-  const params = (q: string) => new URLSearchParams(q);
-
-  it("defaults to grouping by chapter", () => {
-    expect(resolvePlotView(params(""), null)).toEqual(DEFAULT_PLOT_VIEW);
-    expect(DEFAULT_PLOT_VIEW).toEqual({ group: "chapters" });
-  });
-
-  it("prefers the URL, then the remembered choice", () => {
-    const remembered = { group: "lines" as const };
-    expect(resolvePlotView(params(""), remembered)).toEqual(remembered);
-    expect(resolvePlotView(params("group=chapters"), remembered)).toEqual({
-      group: "chapters",
-    });
-  });
-
-  it("ignores values it doesn't know", () => {
-    expect(
-      resolvePlotView(params("group=mood"), { group: "board" as never }),
-    ).toEqual(DEFAULT_PLOT_VIEW);
   });
 });

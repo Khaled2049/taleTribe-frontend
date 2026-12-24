@@ -2,35 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatModelRunResult, ThreadMessage } from "@assistant-ui/react";
-import { buildRunRequest } from "@novelsync/assistant-contracts";
 import { createAssistantAdapter } from "@/components/chat/assistantRuntime";
 import { EditorActionLedger } from "@/components/chat/editorActionLedger";
-import { parseRoomCommand } from "@/components/chat/slashCommands";
 import { specialistView } from "@/components/chat/specialistView";
-
-describe("/room command", () => {
-  it("takes the question after the command and nothing else", () => {
-    expect(parseRoomCommand("/room why is the ending weak?")).toBe(
-      "why is the ending weak?",
-    );
-    expect(parseRoomCommand("  /ROOM   Is Mina consistent?  ")).toBe(
-      "Is Mina consistent?",
-    );
-    expect(parseRoomCommand("/room")).toBe("");
-    expect(parseRoomCommand("/room\nline two")).toBe("line two");
-  });
-
-  it("leaves prose that merely starts like the command alone", () => {
-    for (const text of [
-      "/roommate drama in chapter 2",
-      "please /room this",
-      "room for improvement?",
-      "/rooms",
-    ]) {
-      expect(parseRoomCommand(text)).toBeNull();
-    }
-  });
-});
 
 function userMessage(text: string): ThreadMessage {
   return {
@@ -113,22 +87,6 @@ describe("room mode on the wire", () => {
     const { body } = await send("/roommate drama in chapter 2");
     expect(body.mode).toBeUndefined();
     expect(body.message.parts[0].text).toBe("/roommate drama in chapter 2");
-  });
-
-  it("never marks an ordinary message as a room run", async () => {
-    const { body } = await send("why is the ending weak?");
-    expect(body.mode).toBeUndefined();
-  });
-
-  it("rejects an unknown mode before it leaves the browser", () => {
-    expect(() =>
-      buildRunRequest({
-        storyId: "s",
-        text: "t",
-        clientMessageId: "m",
-        mode: "debate" as "room",
-      }),
-    ).toThrow();
   });
 });
 

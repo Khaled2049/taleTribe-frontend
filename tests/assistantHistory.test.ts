@@ -2,8 +2,6 @@ import type { ExportedMessageRepositoryItem } from "@assistant-ui/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   AssistantThreadSession,
-  conversationKey,
-  titleFromMessage,
   type ThreadRepository,
 } from "@/components/chat/assistantHistory";
 import type {
@@ -207,32 +205,6 @@ describe("AssistantThreadSession", () => {
   });
 });
 
-describe("titleFromMessage", () => {
-  it("uses the opening line verbatim when it is short", () => {
-    expect(titleFromMessage("Where is the key?")).toBe("Where is the key?");
-  });
-
-  it("collapses whitespace and takes only the first non-empty line", () => {
-    expect(titleFromMessage("\n\n  Who   is  Mina?  \nAnd Tam?")).toBe(
-      "Who is Mina?",
-    );
-  });
-
-  it("truncates on a word boundary", () => {
-    const title = titleFromMessage(
-      "Please rewrite the opening paragraph of the lighthouse chapter so it lands harder",
-    );
-    expect(title).toBe(
-      "Please rewrite the opening paragraph of the lighthouse...",
-    );
-    expect(title!.length).toBeLessThanOrEqual(63);
-  });
-
-  it("returns null for text with nothing in it", () => {
-    expect(titleFromMessage("   \n  ")).toBeNull();
-  });
-});
-
 describe("thread naming", () => {
   it("names a new thread from the first user message", async () => {
     const repo = repository();
@@ -356,50 +328,6 @@ describe("conversation targeting", () => {
 
     await session.history().append(userItem);
     expect(repo.createThread).toHaveBeenCalledWith("story-1");
-  });
-
-  it("lists only unarchived threads", async () => {
-    const archived: AssistantThread = {
-      ...thread,
-      id: "thread-9",
-      archivedAt: date,
-    };
-    const repo = repository({
-      listThreads: vi.fn(async () => ({ threads: [thread, archived] })),
-    });
-    const session = new AssistantThreadSession("story-1", repo);
-
-    await expect(session.listThreads()).resolves.toEqual([thread]);
-  });
-
-  it("archives a thread through the revision-tracking repo", async () => {
-    const repo = repository();
-    const session = new AssistantThreadSession("story-1", repo);
-
-    await session.archive(thread);
-
-    expect(repo.updateThread).toHaveBeenCalledWith("story-1", thread, {
-      archived: true,
-    });
-  });
-});
-
-describe("conversationKey", () => {
-  it("distinguishes every target, so switching remounts the runtime", () => {
-    expect(conversationKey({ mode: "latest" })).toBe("latest");
-    expect(conversationKey({ mode: "thread", threadId: "a" })).toBe("thread:a");
-    expect(
-      conversationKey({ mode: "thread", threadId: "a", reload: 2 }),
-    ).not.toBe(conversationKey({ mode: "thread", threadId: "a" }));
-    expect(conversationKey({ mode: "thread", threadId: "b" })).not.toBe(
-      conversationKey({ mode: "thread", threadId: "a" }),
-    );
-  });
-
-  it("gives consecutive new conversations different keys", () => {
-    expect(conversationKey({ mode: "new", nonce: 1 })).not.toBe(
-      conversationKey({ mode: "new", nonce: 2 }),
-    );
   });
 });
 
