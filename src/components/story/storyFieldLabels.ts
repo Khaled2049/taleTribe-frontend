@@ -1,0 +1,26 @@
+import type { StoryChangeFields } from "@novelsync/assistant-contracts";
+
+export const FIELD_LABEL: Record<keyof StoryChangeFields, string> = {
+  name: "Name",
+  age: "Age",
+  soul: "Soul",
+  personality: "Personality",
+  voice: "Voice",
+  backstory: "Backstory",
+  affiliations: "Affiliations",
+  description: "Description",
+  atmosphere: "Atmosphere",
+  geography: "Geography",
+  history: "History",
+  significance: "Significance",
+  content: "What happens",
+  pacing: "Pacing",
+  storyBeat: "Story beat",
+  emotionalTone: "Emotional tone",
+  characterIds: "Characters",
+  locationId: "Location",
+  notes: "Notes",
+  chapter: "Chapter",
+  text: "Remember",
+  section: "Section",
+};

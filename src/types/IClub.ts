@@ -30,6 +30,13 @@ export interface IClubSummary {
   creatorId: string;
   memberCount: number;
   meetUp?: string;
+  book?: IClubBookSummary;
+}
+
+export interface IClubBookSummary {
+  title: string;
+  authors: string[];
+  thumbnail?: string;
 }
 
 export interface IReadingSchedule {

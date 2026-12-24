@@ -6,6 +6,7 @@ import {
   type EditorContext,
   type AssistantContinuation,
   type RunMode,
+  type InlineTarget,
   type EditMode,
 } from "@novelsync/assistant-contracts";
 import {
@@ -32,6 +33,7 @@ export type AssistantRunOptions = {
   continuation?: AssistantContinuation;
   /** Convene the Writers' Room for this message. */
   mode?: RunMode;
+  inlineTarget?: InlineTarget;
 };
 
 const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
@@ -147,6 +149,7 @@ export async function* streamAssistantRun(
         editorContext: editorContext ?? undefined,
         continuation: options.continuation,
         mode: options.mode,
+        inlineTarget: options.inlineTarget,
         model: dependencies.getModel?.(),
         editMode: dependencies.getEditMode?.(),
       }),

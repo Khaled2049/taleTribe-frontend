@@ -1,3 +1,5 @@
+import { ASSISTANT_UI_ENABLED } from "@/config/featureFlags";
+import { InlineCreator } from "@/components/story/inline/InlineCreator";
 import React, { useEffect, useRef, useState } from "react";
 import { Character, CharacterRelationship } from "@novelsync/story-data-client";
 import AddCharacterModal from "@/components/story/characters/AddCharacterModal";
@@ -325,6 +327,16 @@ const Characters: React.FC = () => {
           Roster
         </button>
       </div>
+      {ASSISTANT_UI_ENABLED && (
+        <InlineCreator
+          key={storyId}
+          storyId={storyId}
+          kind="character"
+          characters={characters}
+          editingId={editing ? selectedCharacterId : null}
+          onSaved={editing ? undefined : selectCharacter}
+        />
+      )}
       {charactersError && (
         <div className="mx-4 mt-3 rounded-ns border border-ns-destructive/20 bg-ns-accent-subtle px-3 py-2 font-ui text-xs text-ns-destructive">
           {charactersErrorValue instanceof Error

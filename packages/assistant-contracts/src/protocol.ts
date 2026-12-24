@@ -391,7 +391,26 @@ export const runRequestSchema = z
       .optional(),
     // Writers' Room: several specialists on purpose, each shown as a card.
     // "plan" outlines a scene for approval before anything is written.
-    mode: z.enum(["room", "plan", "compact"]).optional(),
+    mode: z
+      .enum([
+        "room",
+        "plan",
+        "compact",
+        "create_character",
+        "create_place",
+        "create_plot",
+        "edit_entry",
+      ])
+      .optional(),
+    inlineTarget: z
+      .object({
+        kind: z.enum(["character", "place", "plot", "event"]),
+        entityId: z.string().min(1).max(LIMITS.idChars),
+        revision: z.number().int().nonnegative(),
+        plotLineId: z.string().min(1).max(LIMITS.idChars).optional(),
+      })
+      .strict()
+      .optional(),
     model: modelIdSchema.nullable().optional(),
     // Only "read_only" changes the run; "auto" is applied by the browser.
     editMode: z.enum(EDIT_MODES).optional(),
@@ -415,7 +434,8 @@ export type ScenePlan = z.infer<typeof scenePlanSchema>;
 export type PlanContinuation = z.infer<typeof planContinuationSchema>;
 export type AssistantContinuation =
   EditorContinuation | EntityContinuation | PlanContinuation;
-export type RunMode = "room" | "plan" | "compact";
+export type InlineTarget = NonNullable<RunRequest["inlineTarget"]>;
+export type RunMode = NonNullable<RunRequest["mode"]>;
 export type UserMessage = RunContract.UserMessage;
 export type RunRequest = GeneratedRunRequest;
 
@@ -428,6 +448,7 @@ export function buildRunRequest(input: {
   editorContext?: EditorContext;
   continuation?: AssistantContinuation;
   mode?: RunMode;
+  inlineTarget?: InlineTarget;
   model?: string;
   editMode?: EditMode;
 }): RunRequest {
@@ -440,6 +461,7 @@ export function buildRunRequest(input: {
     editorContext: input.editorContext,
     continuation: input.continuation,
     mode: input.mode,
+    inlineTarget: input.inlineTarget,
     model: input.model,
     editMode: input.editMode,
   }) as RunRequest;

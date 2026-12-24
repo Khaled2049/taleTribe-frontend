@@ -71,8 +71,16 @@ class BookClubRepo {
     });
   }
 
-  createBookClub(club: IClub): Promise<IClub> {
-    return this.request<IClub>("POST", "/v1/book-clubs", clubInput(club), true);
+  /** Everything but the name is filled in afterwards, on the club's page. */
+  createBookClub(name: string): Promise<IClub> {
+    const body = clubInput({
+      name,
+      description: "",
+      image: "",
+      category: "",
+      activity: "",
+    });
+    return this.request<IClub>("POST", "/v1/book-clubs", body, true);
   }
   // Sent without a token: the summary is the same for every caller, and a GET
   // with no Authorization header is a CORS-simple request with no preflight.
@@ -99,9 +107,6 @@ class BookClubRepo {
       clubInput(club),
       true,
     );
-  }
-  updateMeetUp(id: string, meetUp: string) {
-    return this.settings(id, { meetUp });
   }
   updateBookOfTheMonth(id: string, book: IBookOfTheMonth) {
     return this.settings(id, { bookOfTheMonth: book });
@@ -139,9 +144,6 @@ class BookClubRepo {
     );
   }
 
-  createReadingSchedule(id: string, schedule: IReadingSchedule) {
-    return this.settings(id, { readingSchedule: schedule });
-  }
   updateReadingSchedule(id: string, schedule: IReadingSchedule) {
     return this.settings(id, { readingSchedule: schedule });
   }

@@ -1,5 +1,6 @@
+import { InlineCreator } from "@/components/story/inline/InlineCreator";
 import React, { useEffect, useMemo, useState } from "react";
-import { Book, PlusCircle } from "lucide-react";
+import { Book, PlusCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { TemplatePreviewDialog } from "./TemplatePreviewDialog";
@@ -509,6 +510,17 @@ const PlotWorkspace: React.FC = () => {
         </Button>
       </div>
 
+      {ASSISTANT_UI_ENABLED && storyId && (
+        <InlineCreator
+          key={storyId}
+          storyId={storyId}
+          kind="plot"
+          plots={plotLines}
+          chapters={chapters}
+          places={places}
+          characters={characters}
+        />
+      )}
       <TemplatePreviewDialog
         open={templateOpen}
         lines={plotLines}
@@ -530,13 +542,32 @@ const PlotWorkspace: React.FC = () => {
                   Add a plot line or choose a template to structure your story
                 </p>
               </div>
-              <button
-                onClick={addPlotLine}
-                className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 bg-ns-accent text-white font-ui text-sm font-medium rounded-ns hover:bg-ns-accent-hover active:scale-[0.97] transition-all duration-150 shadow-ns-sm"
-              >
-                <PlusCircle className="w-4 h-4" />
-                Add Plot Line
-              </button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  onClick={addPlotLine}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-ns-accent text-white font-ui text-sm font-medium rounded-ns hover:bg-ns-accent-hover active:scale-[0.97] transition-all duration-150 shadow-ns-sm"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  Add Plot Line
+                </button>
+                {ASSISTANT_UI_ENABLED && storyId && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-ns border border-ns-border-strong px-4 py-2 font-ui text-sm font-medium text-ns-ink hover:bg-ns-surface-hover"
+                    onClick={() =>
+                      openAssistantWith({
+                        storyId,
+                        prompt: chapters.length
+                          ? "Propose a new plot line and its first event for Chapter 1. I want to explore"
+                          : "Propose a new plot line and its first event. I want to explore",
+                      })
+                    }
+                  >
+                    <Sparkles className="h-4 w-4 text-ns-accent" />
+                    Plan with Story Assistant
+                  </button>
+                )}
+              </div>
             </div>
           ) : storyId ? (
             <OutlineView

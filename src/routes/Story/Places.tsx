@@ -1,3 +1,5 @@
+import { ASSISTANT_UI_ENABLED } from "@/config/featureFlags";
+import { InlineCreator } from "@/components/story/inline/InlineCreator";
 import React, { useEffect, useRef, useState } from "react";
 import { Place } from "@novelsync/story-data-client";
 import AddPlaceModal from "@/components/story/places/AddPlaceModal";
@@ -254,6 +256,16 @@ const Places: React.FC = () => {
           Places
         </button>
       </div>
+      {ASSISTANT_UI_ENABLED && (
+        <InlineCreator
+          key={storyId}
+          storyId={storyId}
+          kind="place"
+          places={places}
+          editingId={editing ? selectedPlaceId : null}
+          onSaved={editing ? undefined : selectPlace}
+        />
+      )}
       {placesError && (
         <div className="mx-4 mt-3 rounded-ns border border-ns-destructive/20 bg-ns-accent-subtle px-3 py-2 font-ui text-xs text-ns-destructive">
           {placesErrorValue instanceof Error

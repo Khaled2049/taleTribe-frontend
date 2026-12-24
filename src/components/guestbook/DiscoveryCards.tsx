@@ -1,3 +1,4 @@
+import { ShelfList } from "@/components/story/ShelfPager";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthIdentity } from "@novelsync/platform-auth";
@@ -112,16 +113,24 @@ export function SavedStories({ uid }: { uid: string }) {
         Retry loading saved stories
       </button>
     );
-  if (!list.data?.length) return null;
-  return (
-    <section className="mb-8 text-ns-ink">
-      <h2 className="font-heading text-xl">Saved for later</h2>
-      <p className="text-sm font-ui text-ns-ink-secondary">
-        Only you can see these saves.
+  if (list.isPending || !list.data?.length)
+    return (
+      <p
+        role="status"
+        className="py-16 text-center font-ui text-sm text-ns-ink-secondary"
+      >
+        {list.isPending
+          ? "Loading…"
+          : "Stories you save for later will appear here."}
       </p>
-      {list.data.map((story) => (
-        <Book key={story.id} story={story} shelf />
-      ))}
+    );
+  return (
+    <section className="pt-2 text-ns-ink">
+      <ShelfList items={list.data}>
+        {(rows) =>
+          rows.map((story) => <Book key={story.id} story={story} shelf />)
+        }
+      </ShelfList>
     </section>
   );
 }

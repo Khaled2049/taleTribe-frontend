@@ -24,17 +24,21 @@ interface DiscussionSectionProps {
   club: IClub;
   isCreator: boolean;
   userCurrentChapter?: number;
+  isCreatingPrompt: boolean;
+  onCreatingPromptChange: (open: boolean) => void;
 }
 
 /**
  * Chapter-anchored discussion threads. Threads past the reader's current
- * chapter are blurred client-side (click to reveal) — nothing is locked and
- * nothing is written to Firestore to reveal a thread.
+ * chapter are blurred client-side (click to reveal); nothing is
+ * locked.
  */
 const DiscussionSection: React.FC<DiscussionSectionProps> = ({
   club,
   isCreator,
   userCurrentChapter = 0,
+  isCreatingPrompt,
+  onCreatingPromptChange,
 }) => {
   const { uid } = useAuthIdentity();
   const { user } = useAuthContext();
@@ -51,7 +55,6 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
     Record<string, IPromptResponse[]>
   >({});
 
-  const [isCreatingPrompt, setIsCreatingPrompt] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [newPrompt, setNewPrompt] = useState({
     chapterNumber: 1,
@@ -106,7 +109,7 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
       });
       await updateClubCache((cached) => withPrompt(cached, created));
 
-      setIsCreatingPrompt(false);
+      onCreatingPromptChange(false);
       setNewPrompt({ chapterNumber: 1, question: "", description: "" });
     } catch (err) {
       console.error("Error creating prompt:", err);
@@ -183,24 +186,22 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-4 mb-5">
-        <p className="font-body text-sm italic text-ns-ink-muted">
-          {sortedPrompts.length === 0
-            ? isCreator
-              ? "No discussion threads yet — start one for a chapter."
-              : "No discussion threads yet."
-            : `${sortedPrompts.length} thread${sortedPrompts.length !== 1 ? "s" : ""}, anchored by chapter.`}
-        </p>
-        {isCreator && (
-          <button
-            type="button"
-            onClick={() => setIsCreatingPrompt(true)}
-            className="font-ui text-[11px] font-semibold tracking-[0.14em] uppercase text-ns-ink-muted hover:text-ns-accent transition-colors shrink-0"
-          >
-            New thread →
-          </button>
-        )}
-      </div>
+      {(isCreator || sortedPrompts.length === 0) && (
+        <div className="mb-6 flex items-baseline justify-between gap-4">
+          <p className="font-ui text-sm text-ns-ink-secondary">
+            {sortedPrompts.length === 0 && "No discussions yet."}
+          </p>
+          {isCreator && (
+            <button
+              type="button"
+              onClick={() => onCreatingPromptChange(true)}
+              className="shrink-0 font-ui text-sm text-ns-accent hover:underline"
+            >
+              New discussion
+            </button>
+          )}
+        </div>
+      )}
 
       <div>
         {sortedPrompts.map((prompt) => {
@@ -228,8 +229,8 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
                 }
                 aria-hidden={isSpoiler}
               >
-                <span className="inline-block font-ui text-[10px] uppercase tracking-widest text-ns-ink-muted border border-ns-border rounded-full px-2 py-0.5 mb-2">
-                  Ch. {prompt.chapterNumber}
+                <span className="mb-1 block font-ui text-sm text-ns-ink-muted">
+                  Chapter {prompt.chapterNumber}
                 </span>
                 <h3 className="font-heading text-xl text-ns-ink leading-snug">
                   {prompt.question}
@@ -256,11 +257,11 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => toggleExpanded(prompt.id)}
-                        className="font-ui text-xs text-ns-accent hover:opacity-80 transition-opacity"
+                        className="font-ui text-sm text-ns-accent hover:underline"
                       >
                         {isExpanded
                           ? "Show fewer"
-                          : `View all ${responses.length} responses`}
+                          : `Show all ${responses.length} replies`}
                       </button>
                     )}
                   </div>
@@ -325,11 +326,11 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
                           setNewResponse("");
                           setError(null);
                         }}
-                        className="font-ui text-xs text-ns-ink-muted hover:text-ns-accent transition-colors"
+                        className="font-ui text-sm text-ns-ink-muted hover:text-ns-accent transition-colors"
                       >
                         {responses.length === 0
-                          ? "Be the first to respond →"
-                          : "Add a response →"}
+                          ? "Be the first to reply"
+                          : "Reply"}
                       </button>
                     )}
                   </div>
@@ -342,9 +343,8 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
                   onClick={() => reveal(prompt.id)}
                   className="absolute inset-0 flex items-center justify-center"
                 >
-                  <span className="font-ui text-[11px] font-semibold tracking-[0.14em] uppercase text-ns-ink-secondary bg-ns-bg/80 border border-ns-border rounded-full px-4 py-1.5 hover:text-ns-accent hover:border-ns-accent transition-colors">
-                    Chapter {prompt.chapterNumber} · spoilers ahead — click to
-                    reveal
+                  <span className="rounded-ns border border-ns-border bg-ns-bg px-3 py-1.5 font-ui text-sm text-ns-ink-secondary hover:text-ns-accent hover:border-ns-accent transition-colors">
+                    Spoilers for chapter {prompt.chapterNumber}. Show anyway
                   </span>
                 </button>
               )}
@@ -354,15 +354,14 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
       </div>
 
       {/* new thread dialog */}
-      <Dialog open={isCreatingPrompt} onOpenChange={setIsCreatingPrompt}>
+      <Dialog open={isCreatingPrompt} onOpenChange={onCreatingPromptChange}>
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="font-heading text-ns-ink">
-              Start a discussion thread
+              Start a discussion
             </DialogTitle>
             <DialogDescription>
-              Anchor it to a chapter — readers who haven't reached it yet will
-              see it blurred, not hidden.
+              Members who haven't reached the chapter yet will see it blurred.
             </DialogDescription>
           </DialogHeader>
 
@@ -433,7 +432,7 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setIsCreatingPrompt(false)}
+              onClick={() => onCreatingPromptChange(false)}
               disabled={isSaving}
             >
               Cancel
@@ -449,7 +448,7 @@ const DiscussionSection: React.FC<DiscussionSectionProps> = ({
                   RATE_LIMITS.MAX_PROMPT_DESCRIPTION_LENGTH
               }
             >
-              {isSaving ? "Creating…" : "Start thread"}
+              {isSaving ? "Creating…" : "Start discussion"}
             </Button>
           </DialogFooter>
         </DialogContent>

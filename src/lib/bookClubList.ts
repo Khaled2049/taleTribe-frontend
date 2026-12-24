@@ -1,6 +1,21 @@
-import type { IClub, IClubSummary } from "@/types/IClub";
+import type { IClub, IClubBookSummary, IClubSummary } from "@/types/IClub";
+import { hasBook } from "@/utils/bookMapping";
 
 type ClubList = readonly IClubSummary[];
+
+/** KEEP IN SYNC with bookClubCapacity in story-data's store/bookclubs.go. */
+export const CLUB_CAPACITY = 10;
+
+function bookOf(club: IClub | IClubSummary): IClubBookSummary | undefined {
+  if ("memberCount" in club) return club.book;
+  if (!hasBook(club.bookOfTheMonth)) return undefined;
+  const { title, authors, imageLinks } = club.bookOfTheMonth.volumeInfo;
+  return {
+    title,
+    authors: authors ?? [],
+    ...(imageLinks?.thumbnail ? { thumbnail: imageLinks.thumbnail } : {}),
+  };
+}
 
 /**
  * Reduces a full club to its list row. Create and edit answer with the full
@@ -10,6 +25,7 @@ type ClubList = readonly IClubSummary[];
 export function toClubSummary(club: IClub | IClubSummary): IClubSummary {
   const memberCount =
     "memberCount" in club ? club.memberCount : club.members.length;
+  const book = bookOf(club);
   return {
     id: club.id,
     name: club.name,
@@ -20,6 +36,7 @@ export function toClubSummary(club: IClub | IClubSummary): IClubSummary {
     creatorId: club.creatorId,
     memberCount,
     ...(club.meetUp ? { meetUp: club.meetUp } : {}),
+    ...(book ? { book } : {}),
   };
 }
 
@@ -27,10 +44,26 @@ export function filterClubs(clubs: ClubList, search: string): IClubSummary[] {
   const q = search.trim().toLowerCase();
   if (!q) return [...clubs];
   return clubs.filter((club) =>
-    [club.name, club.description, club.category].some((field) =>
-      field?.toLowerCase().includes(q),
-    ),
+    [
+      club.name,
+      club.description,
+      club.category,
+      club.book?.title,
+      ...(club.book?.authors ?? []),
+    ].some((field) => field?.toLowerCase().includes(q)),
   );
+}
+
+/** Splits the directory into the viewer's own clubs and everyone else's. */
+export function splitByMembership(
+  clubs: ClubList,
+  myClubIds: readonly string[],
+): { mine: IClubSummary[]; others: IClubSummary[] } {
+  const ids = new Set(myClubIds);
+  return {
+    mine: clubs.filter((club) => ids.has(club.id)),
+    others: clubs.filter((club) => !ids.has(club.id)),
+  };
 }
 
 export type ClubListView =
@@ -84,17 +117,4 @@ export function withMembership(
 ): string[] {
   const rest = clubIds.filter((id) => id !== clubId);
   return joined ? [...rest, clubId] : rest;
-}
-
-/**
- * `undefined` means not known yet: the viewer is signed in but their club ids
- * have not arrived, so the row must not claim "Join" and then correct itself.
- */
-export function isJoined(
-  uid: string | null,
-  myClubIds: readonly string[] | undefined,
-  clubId: string,
-): boolean | undefined {
-  if (!uid) return false;
-  return myClubIds?.includes(clubId);
 }

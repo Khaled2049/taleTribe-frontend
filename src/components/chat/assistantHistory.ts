@@ -265,6 +265,7 @@ function serialize(item: ExportedMessageRepositoryItem) {
 
 export class AssistantThreadSession {
   private existing: Promise<AssistantThread | null> | null = null;
+  private creating: Promise<AssistantThread> | null = null;
   private thread: AssistantThread | null = null;
   // Chosen before the thread exists; written when the first send creates it.
   private pendingModel: string | null = null;
@@ -328,6 +329,14 @@ export class AssistantThreadSession {
   async ensureThread(): Promise<AssistantThread> {
     const existing = this.thread ?? (await this.loadExisting());
     if (existing) return existing;
+    // The first prompt and the run request both need a thread at once.
+    this.creating ??= this.createThread().finally(() => {
+      this.creating = null;
+    });
+    return this.creating;
+  }
+
+  private async createThread(): Promise<AssistantThread> {
     this.thread =
       this.pendingModel || this.pendingPlanMode
         ? await this.repository.createThread(
@@ -504,6 +513,14 @@ export class AssistantThreadSession {
   }
 
   history(): ThreadHistoryAdapter {
+    // The runtime orders writes per message, but a fast reply can otherwise
+    // reach storage before its prompt. Keep turns in order across message IDs.
+    let pending = Promise.resolve();
+    const enqueue = (write: () => Promise<void>) => {
+      const result = pending.then(write);
+      pending = result.catch(() => undefined);
+      return result;
+    };
     const persisted = new Map<string, AssistantMessage>();
     const loadAll = (thread: AssistantThread) => this.allMessages(thread);
 
@@ -532,51 +549,58 @@ export class AssistantThreadSession {
           persisted.set(item.message.id, message);
           return item;
         });
+        // A late parent must not hide its reply. Keep the latest branch tip.
+        const parents = new Set(items.map((item) => item.parentId));
+        const head = [...items]
+          .reverse()
+          .find((item) => !parents.has(item.message.id));
         return {
-          headId: items.at(-1)?.message.id ?? null,
+          headId: head?.message.id ?? null,
           messages: items,
         };
       },
-      append: async (item) => {
-        if (item.message.role === "system") return;
-        const thread = await this.ensureThread();
-        const serialized = serialize(item);
-        const message = await this.repository.appendMessage(
-          this.storyId,
-          thread.id,
-          serialized,
-        );
-        persisted.set(item.message.id, message);
-        if (item.message.role === "user") {
-          await this.nameThread(thread, userText(serialized.parts));
-        }
-      },
-      update: async (item) => {
-        if (item.message.role !== "assistant") return;
-        const thread = await this.ensureThread();
-        const current = await findPersisted(item.message.id);
-        if (!current) {
-          const created = await this.repository.appendMessage(
+      append: (item) =>
+        enqueue(async () => {
+          if (item.message.role === "system") return;
+          const thread = await this.ensureThread();
+          const serialized = serialize(item);
+          const message = await this.repository.appendMessage(
             this.storyId,
             thread.id,
-            serialize(item),
+            serialized,
           );
-          persisted.set(item.message.id, created);
-          return;
-        }
-        const serialized = serialize(item);
-        const updated = await this.repository.updateMessage(
-          this.storyId,
-          thread.id,
-          current,
-          {
-            parts: serialized.parts,
-            status: serialized.status,
-            metadata: serialized.metadata,
-          },
-        );
-        persisted.set(item.message.id, updated);
-      },
+          persisted.set(item.message.id, message);
+          if (item.message.role === "user") {
+            await this.nameThread(thread, userText(serialized.parts));
+          }
+        }),
+      update: (item) =>
+        enqueue(async () => {
+          if (item.message.role !== "assistant") return;
+          const thread = await this.ensureThread();
+          const current = await findPersisted(item.message.id);
+          if (!current) {
+            const created = await this.repository.appendMessage(
+              this.storyId,
+              thread.id,
+              serialize(item),
+            );
+            persisted.set(item.message.id, created);
+            return;
+          }
+          const serialized = serialize(item);
+          const updated = await this.repository.updateMessage(
+            this.storyId,
+            thread.id,
+            current,
+            {
+              parts: serialized.parts,
+              status: serialized.status,
+              metadata: serialized.metadata,
+            },
+          );
+          persisted.set(item.message.id, updated);
+        }),
     };
   }
 }

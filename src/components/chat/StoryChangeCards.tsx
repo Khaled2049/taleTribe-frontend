@@ -1,3 +1,4 @@
+import { FIELD_LABEL } from "@/components/story/storyFieldLabels";
 import {
   useCallback,
   useEffect,
@@ -63,31 +64,6 @@ const KIND_LABEL = {
   event: "plot event",
   memory: "story memory entry",
 } as const;
-
-const FIELD_LABEL: Record<keyof StoryChangeFields, string> = {
-  name: "Name",
-  age: "Age",
-  soul: "Soul",
-  personality: "Personality",
-  voice: "Voice",
-  backstory: "Backstory",
-  affiliations: "Affiliations",
-  description: "Description",
-  atmosphere: "Atmosphere",
-  geography: "Geography",
-  history: "History",
-  significance: "Significance",
-  content: "What happens",
-  pacing: "Pacing",
-  storyBeat: "Story beat",
-  emotionalTone: "Emotional tone",
-  characterIds: "Characters",
-  locationId: "Location",
-  notes: "Notes",
-  chapter: "Chapter",
-  text: "Remember",
-  section: "Section",
-};
 
 function useAction(
   ledger: EditorActionLedger | undefined,
@@ -161,7 +137,12 @@ function ChangeRow({
   const current = currentTarget(change, snapshot) as
     Record<string, unknown> | undefined;
   const stale = outcome === undefined && isStale(change, snapshot) === true;
-  const fields = Object.keys(change.fields) as (keyof StoryChangeFields)[];
+  const fields = (
+    Object.keys(change.fields) as (keyof StoryChangeFields)[]
+  ).filter(
+    (field) =>
+      !(create && field === "name" && change.fields.name === change.label),
+  );
   const outcomeText = {
     applied: "Saved",
     stale: "Changed since this was drafted — not saved",
@@ -182,46 +163,48 @@ function ChangeRow({
           {change.label}
         </p>
       )}
-      <dl className="mt-2 space-y-2">
-        {fields.map((field) => {
-          if (field === "chapter") {
+      {fields.length > 0 && (
+        <dl className="mt-2 space-y-2">
+          {fields.map((field) => {
+            if (field === "chapter") {
+              return (
+                <div key={field}>
+                  <dt className="font-ui text-[10px] font-semibold uppercase tracking-wide text-ns-ink-muted">
+                    {FIELD_LABEL[field]}
+                  </dt>
+                  <dd className="mt-0.5 font-ui text-xs leading-5">
+                    <ChapterChange
+                      change={change}
+                      snapshot={snapshot}
+                      chapters={chapters}
+                    />
+                  </dd>
+                </div>
+              );
+            }
+            const before = create
+              ? ""
+              : display(field, current?.[field], snapshot);
             return (
               <div key={field}>
                 <dt className="font-ui text-[10px] font-semibold uppercase tracking-wide text-ns-ink-muted">
                   {FIELD_LABEL[field]}
                 </dt>
                 <dd className="mt-0.5 font-ui text-xs leading-5">
-                  <ChapterChange
-                    change={change}
-                    snapshot={snapshot}
-                    chapters={chapters}
-                  />
+                  {before && (
+                    <p className="line-clamp-3 whitespace-pre-wrap text-ns-ink-muted line-through decoration-red-500/60">
+                      {before}
+                    </p>
+                  )}
+                  <p className="whitespace-pre-wrap text-ns-ink">
+                    {display(field, change.fields[field], snapshot)}
+                  </p>
                 </dd>
               </div>
             );
-          }
-          const before = create
-            ? ""
-            : display(field, current?.[field], snapshot);
-          return (
-            <div key={field}>
-              <dt className="font-ui text-[10px] font-semibold uppercase tracking-wide text-ns-ink-muted">
-                {FIELD_LABEL[field]}
-              </dt>
-              <dd className="mt-0.5 font-ui text-xs leading-5">
-                {before && (
-                  <p className="line-clamp-3 whitespace-pre-wrap text-ns-ink-muted line-through decoration-red-500/60">
-                    {before}
-                  </p>
-                )}
-                <p className="whitespace-pre-wrap text-ns-ink">
-                  {display(field, change.fields[field], snapshot)}
-                </p>
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+          })}
+        </dl>
+      )}
       {(stale || outcome) && (
         <p
           role="status"
@@ -243,19 +226,36 @@ function ChangeRow({
 export function ProposeStoryChangesCard({
   status,
   result,
+  toolCallId,
 }: ToolCallMessagePartProps) {
-  const declined = objectValue(result)?.accepted === false;
-  if (declined) return null;
+  const lastAttempt = useAuiState((state) =>
+    state.message.content
+      .filter(
+        (part) =>
+          part.type === "tool-call" &&
+          part.toolName === "propose_story_changes",
+      )
+      .at(-1),
+  );
+  // Only a bound proposal has a review card. Collapse unsuccessful retries.
+  if (
+    lastAttempt?.type !== "tool-call" ||
+    lastAttempt.toolCallId !== toolCallId ||
+    objectValue(result)?.proposalId
+  )
+    return null;
+  const running = status.type === "running";
   return (
-    <div className="my-2 flex items-center gap-2 rounded-ns border border-ns-gold/30 bg-amber-500/5 px-3 py-2 font-ui text-[11px] text-ns-ink-secondary">
-      {status.type === "running" ? (
+    <div
+      role="status"
+      className="my-2 flex items-center gap-2 rounded-ns border border-ns-gold/30 bg-amber-500/5 px-3 py-2 font-ui text-xs text-ns-ink-secondary"
+    >
+      {running && (
         <LoaderCircle className="h-3.5 w-3.5 animate-spin text-ns-gold" />
-      ) : (
-        <Sparkles className="h-3.5 w-3.5 text-ns-gold" />
       )}
-      {status.type === "running"
+      {running
         ? "Drafting story changes…"
-        : "Story changes drafted for review"}
+        : "I couldn’t prepare these changes for review. Nothing was saved. Try asking for one change at a time."}
     </div>
   );
 }
@@ -448,6 +448,10 @@ export function ApplyStoryChangesCard({
             ? "Revision notes sent."
             : "Suggestion rejected. Nothing changed.";
   const count = proposal?.changes.length ?? 0;
+  const addingPlot = proposal?.changes.every(
+    (change) =>
+      change.operation === "plot.create" || change.operation === "event.create",
+  );
 
   return (
     <section
@@ -462,7 +466,7 @@ export function ApplyStoryChangesCard({
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-ui text-[10px] font-semibold uppercase tracking-[0.14em] text-ns-gold">
-              Story suggestion
+              {addingPlot ? "Plot suggestion" : "Story suggestion"}
             </p>
             <h4 className="mt-0.5 font-heading text-base font-semibold leading-5 text-ns-ink">
               {proposal?.summary ?? "Review unavailable"}
@@ -480,7 +484,7 @@ export function ApplyStoryChangesCard({
         <ul className="border-b border-ns-border">
           {proposal.changes.map((change, index) => (
             <ChangeRow
-              key={`${change.operation}:${change.entityId ?? change.label}`}
+              key={index}
               change={change}
               snapshot={snapshot}
               chapters={chapters}
@@ -578,9 +582,11 @@ export function ApplyStoryChangesCard({
               )}
               {busy
                 ? "Saving…"
-                : count > 1
-                  ? `Accept ${count} changes`
-                  : "Accept & save"}
+                : addingPlot
+                  ? "Add to plot"
+                  : count > 1
+                    ? `Accept ${count} changes`
+                    : "Accept & save"}
             </button>
             <button
               type="button"

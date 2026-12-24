@@ -144,6 +144,10 @@ export function useDeleteStory(userId: string | undefined) {
     onSuccess: async (_result, storyId) => {
       if (userId) {
         await updateOwnerCaches(queryClient, userId, storyId);
+        // Refill the last cached page and refresh its cursor after a removal.
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.user.storyPages(userId),
+        });
       }
       queryClient.invalidateQueries({
         queryKey: queryKeys.workspace.all(userId!),
