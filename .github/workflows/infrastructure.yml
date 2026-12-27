@@ -1,0 +1,46 @@
+name: Apply infrastructure
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: taleTribe-frontend-production
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: story-6f89f
+  REGION: us-central1
+  FIREBASE_HOSTING_SITE: story-6f89f
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    environment: infrastructure
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ secrets.INFRA_WIF_PROVIDER }}
+          service_account: ${{ secrets.INFRA_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.14.4
+          terraform_wrapper: false
+      - name: Plan and apply infrastructure
+        working-directory: terraform
+        env:
+          TF_INPUT: "false"
+        run: |
+          set -euo pipefail
+          terraform init
+          terraform plan -out=tfplan
+          terraform apply tfplan

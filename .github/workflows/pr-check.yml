@@ -92,7 +92,7 @@ jobs:
           terraform_wrapper: false
 
       # -backend=false keeps this credential-free, so it behaves the same on a
-      # fork PR. The apply lives in deploy.yml, which authenticates via WIF.
+      # fork PR. The apply lives in infrastructure.yml, which authenticates via WIF.
       - name: Format & validate
         working-directory: terraform
         run: |
