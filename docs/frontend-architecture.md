@@ -273,7 +273,7 @@ vermillion. Both come free if you use the tokens.
 | Command | What it runs | Needs |
 | --- | --- | --- |
 | `yarn test` | `tests/` — pure logic, node env | nothing |
-| `yarn test:rules` | `tests/rules/` — Firestore rules | a running emulator |
+| `yarn test:rules` | `tests/rules/` — Firestore and Storage rules | running emulators |
 | `yarn e2e` | Cypress, full stack | brings the stack up itself |
 | `yarn build` | `tsc -b` + Vite bundle | nothing |
 | `yarn lint` | ESLint | nothing |

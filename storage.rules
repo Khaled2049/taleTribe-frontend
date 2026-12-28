@@ -7,6 +7,9 @@ service firebase.storage {
     // emulator does not reliably resolve cross-service Firestore reads; server-side
     // enforcement is sufficient since all uploads must go through the Cloud Function.
 
+    // Images are public by URL (get). Listing is denied to everyone, because a
+    // listing would reveal member ids and images from unpublished stories.
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
@@ -18,35 +21,35 @@ service firebase.storage {
     }
 
     match /book-covers/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
       allow create, update: if validImageUpload(userId);
       allow delete: if isOwner(userId);
     }
 
     match /book-covers/featured/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
     }
 
     match /chapter-images/{userId}/{storyId}/{file} {
-      allow read: if true;
+      allow get: if true;
       allow create, update: if validImageUpload(userId);
       allow delete: if isOwner(userId);
     }
 
     match /character-art/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
       allow create, update: if validImageUpload(userId);
       allow delete: if isOwner(userId);
     }
 
     match /place-images/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
       allow create, update: if validImageUpload(userId);
       allow delete: if isOwner(userId);
     }
 
     match /profile-images/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow get: if true;
       allow create, update: if validImageUpload(userId);
       allow delete: if isOwner(userId);
     }
