@@ -186,7 +186,7 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@16.0.1
 
       - name: Create functions .env
         env:
@@ -214,9 +214,20 @@ jobs:
         working-directory: ./functions
         run: npm ci
 
+      # Naming the bucket here means the CLI does not have to look it up. It stays
+      # out of firebase.json because the emulators read a bucket list differently.
+      - name: Create release config
+        env:
+          STORAGE_BUCKET: ${{ env.PROJECT_ID }}.firebasestorage.app
+        run: |
+          jq --exit-status --arg bucket "$STORAGE_BUCKET" \
+            '.storage = [{bucket: $bucket, rules: .storage.rules}]' \
+            firebase.json > firebase.release.json
+
       - name: Deploy
         run: |
           firebase deploy \
+            --config firebase.release.json \
             --only hosting,functions,firestore:rules,storage \
             --project=${PROJECT_ID} \
             --force
