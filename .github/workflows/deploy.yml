@@ -18,8 +18,8 @@ jobs:
   test:
     name: taleTribe-frontend / deploy-validation
     uses: ./.github/workflows/pr-check.yml
-  terraform-apply:
-    name: taleTribe-frontend / deploy-terraform-apply
+  configure:
+    name: taleTribe-frontend / deploy-configure
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -27,9 +27,9 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      backend_url: ${{ steps.terraform.outputs.backend_url }}
-      recommendation_url: ${{ steps.terraform.outputs.recommendation_url }}
-      credit_proxy_url: ${{ steps.terraform.outputs.credit_proxy_url }}
+      backend_url: ${{ steps.urls.outputs.backend_url }}
+      recommendation_url: ${{ steps.urls.outputs.recommendation_url }}
+      credit_proxy_url: ${{ steps.urls.outputs.credit_proxy_url }}
 
     steps:
       - name: Checkout code
@@ -38,35 +38,18 @@ jobs:
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          service_account: deploy-frontend@story-6f89f.iam.gserviceaccount.com
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3
-        with:
-          terraform_version: 1.14.4
-          terraform_wrapper: false
-
-      - name: Terraform Init
-        working-directory: ./terraform
-        run: terraform init
-
-      - name: Terraform Plan
-        working-directory: ./terraform
-        run: terraform plan -out=tfplan
-
-      - name: Terraform Apply
-        working-directory: ./terraform
-        run: terraform apply -auto-approve tfplan
-
       - name: Sync secrets to GCP
         run: |
           sync_secret() {
             local name="$1"
             local value="$2"
+            test -n "$value" || exit 1
             local current
-            current=$(gcloud secrets versions access latest --secret="$name" --project=${PROJECT_ID} 2>/dev/null) || current=""
+            current=$(gcloud secrets versions access latest --secret="$name" --project="${PROJECT_ID}")
             if [ "$current" != "$value" ]; then
               echo "Updating $name (value changed)"
               printf '%s' "$value" | gcloud secrets versions add "$name" --data-file=- --project=${PROJECT_ID}
@@ -87,36 +70,13 @@ jobs:
           INPUT_SECRETS_REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           INPUT_SECRETS_ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
           INPUT_SECRETS_BOOKS_API_KEY: ${{ secrets.BOOKS_API_KEY }}
-      - name: Destroy old secret versions
-        run: |
-          cleanup_secret() {
-            local name="$1"
-            local versions
-            versions=$(gcloud secrets versions list "$name" --project=${PROJECT_ID} \
-              --filter="state=enabled" --format="value(name)" --sort-by="~createTime")
-            local skip=true
-            for v in $versions; do
-              if $skip; then
-                skip=false
-                continue
-              fi
-              echo "Destroying $name version $v"
-              gcloud secrets versions destroy "$v" --secret="$name" --project=${PROJECT_ID} --quiet
-            done
-          }
-          cleanup_secret "EMAIL_FROM"
-          cleanup_secret "MAGIC_LINK_REDIRECT_URL"
-          cleanup_secret "REPLICATE_API_TOKEN"
-          cleanup_secret "ENCRYPTION_KEY"
-          cleanup_secret "BOOKS_API_KEY"
-
       - name: Get Backend URL
-        id: terraform
-        working-directory: ./terraform
+        id: urls
         run: |
-          BACKEND_URL=$(terraform output -raw backend_service_url)
-          RECOMMENDATION_URL=$(terraform output -raw recommendation_service_url)
-          CREDIT_PROXY_URL=$(terraform output -raw credit_proxy_url)
+          BACKEND_URL=$(gcloud run services describe novelsync-agents --region="$REGION" --format='value(status.url)')
+          RECOMMENDATION_URL="https://novelsync-recs-793308156964.$REGION.run.app"
+          CREDIT_PROXY_URL=$(gcloud run services describe credit-proxy-gateway --region="$REGION" --format='value(status.url)')
+          test -n "$BACKEND_URL" && test -n "$CREDIT_PROXY_URL" || exit 1
           echo "backend_url=$BACKEND_URL" >> $GITHUB_OUTPUT
           echo "recommendation_url=$RECOMMENDATION_URL" >> $GITHUB_OUTPUT
           echo "credit_proxy_url=$CREDIT_PROXY_URL" >> $GITHUB_OUTPUT
@@ -197,7 +157,7 @@ jobs:
     environment: production
   deploy:
     name: taleTribe-frontend / deploy-deploy
-    needs: [terraform-apply, build]
+    needs: [configure, build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -221,7 +181,7 @@ jobs:
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          service_account: deploy-frontend@story-6f89f.iam.gserviceaccount.com
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f  # v2
@@ -230,13 +190,13 @@ jobs:
 
       - name: Create functions .env
         env:
-          AGENT_SERVICE_URL: ${{ needs.terraform-apply.outputs.backend_url }}
+          AGENT_SERVICE_URL: ${{ needs.configure.outputs.backend_url }}
           # Production defaults on; set the repository variable to false to
           # refuse assistant runs on the next deploy without reverting code.
           ASSISTANT_API_ENABLED: ${{ vars.ASSISTANT_API_ENABLED || 'true' }}
           ASSISTANT_EDIT_PROPOSALS_ENABLED: ${{ vars.ASSISTANT_EDIT_PROPOSALS_ENABLED || 'true' }}
-          RECOMMENDATION_SERVICE_URL: ${{ needs.terraform-apply.outputs.recommendation_url }}
-          CREDIT_PROXY_URL: ${{ needs.terraform-apply.outputs.credit_proxy_url }}
+          RECOMMENDATION_SERVICE_URL: ${{ needs.configure.outputs.recommendation_url }}
+          CREDIT_PROXY_URL: ${{ needs.configure.outputs.credit_proxy_url }}
           STORY_DATA_URL: ${{ secrets.VITE_STORY_DATA_URL }}
           SITE_URL: ${{ vars.SITE_URL || 'https://thetaletribe.com' }}
         run: |
@@ -291,15 +251,15 @@ jobs:
           echo "- **Hosting URL:** [https://${FIREBASE_HOSTING_SITE}.web.app](https://${FIREBASE_HOSTING_SITE}.web.app)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Backend" >> $GITHUB_STEP_SUMMARY
-          echo "- **Service URL:** [${INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_BACKEND_URL}](${INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_BACKEND_URL})" >> $GITHUB_STEP_SUMMARY
-          echo "- **Recommendation URL:** [${INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_RECOMMENDATION_URL}](${INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_RECOMMENDATION_URL})" >> $GITHUB_STEP_SUMMARY
+          echo "- **Service URL:** [${INPUT_NEEDS_CONFIGURE_OUTPUTS_BACKEND_URL}](${INPUT_NEEDS_CONFIGURE_OUTPUTS_BACKEND_URL})" >> $GITHUB_STEP_SUMMARY
+          echo "- **Recommendation URL:** [${INPUT_NEEDS_CONFIGURE_OUTPUTS_RECOMMENDATION_URL}](${INPUT_NEEDS_CONFIGURE_OUTPUTS_RECOMMENDATION_URL})" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Infrastructure" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit:** [${INPUT_GITHUB_SHA}](${INPUT_GITHUB_SERVER_URL}/${INPUT_GITHUB_REPOSITORY}/commit/${INPUT_GITHUB_SHA})" >> $GITHUB_STEP_SUMMARY
           echo "- **Region:** ${REGION}" >> $GITHUB_STEP_SUMMARY
         env:
-          INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_BACKEND_URL: ${{ needs.terraform-apply.outputs.backend_url }}
-          INPUT_NEEDS_TERRAFORM_APPLY_OUTPUTS_RECOMMENDATION_URL: ${{ needs.terraform-apply.outputs.recommendation_url }}
+          INPUT_NEEDS_CONFIGURE_OUTPUTS_BACKEND_URL: ${{ needs.configure.outputs.backend_url }}
+          INPUT_NEEDS_CONFIGURE_OUTPUTS_RECOMMENDATION_URL: ${{ needs.configure.outputs.recommendation_url }}
           INPUT_GITHUB_SHA: ${{ github.sha }}
           INPUT_GITHUB_SERVER_URL: ${{ github.server_url }}
           INPUT_GITHUB_REPOSITORY: ${{ github.repository }}
