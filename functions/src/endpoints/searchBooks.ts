@@ -7,9 +7,12 @@ import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { corsOptions } from "../infra/corsConfig";
 import { requireAuth } from "../infra/authService";
+import { consumeDailyBudget, dailyLimit } from "../infra/usageBudget";
 
 const booksApiKey = defineSecret("BOOKS_API_KEY");
 const booksApiOptions = { secrets: [booksApiKey], ...corsOptions };
+// Above the 30 a day the browser allows, so a normal member never meets it.
+const DEFAULT_BOOK_SEARCHES_PER_DAY = 50;
 const BOOKS_API_BASE_URL = "https://www.googleapis.com/books/v1";
 
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
@@ -26,7 +29,7 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
  * Search books endpoint.
  * GET /booksApi/search?q={query}&maxResults={maxResults}
  */
-export const searchBooks = onRequest(booksApiOptions, requireAuth(async (req, res, _userId, _idToken) => {
+export const searchBooks = onRequest(booksApiOptions, requireAuth(async (req, res, userId, _idToken) => {
   // Only allow GET requests
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });
@@ -48,6 +51,16 @@ export const searchBooks = onRequest(booksApiOptions, requireAuth(async (req, re
 
     if (!query) {
       res.status(400).json({ error: "Query parameter 'q' is required" });
+      return;
+    }
+
+    const allowed = await consumeDailyBudget(userId, {
+      usageField: "bookSearchUsage",
+      dateField: "lastBookSearchUsageDate",
+      limit: dailyLimit(process.env.MAX_BOOK_SEARCHES_PER_DAY, DEFAULT_BOOK_SEARCHES_PER_DAY),
+    });
+    if (!allowed) {
+      res.status(429).json({ error: "Daily book search limit reached. Try again tomorrow." });
       return;
     }
 

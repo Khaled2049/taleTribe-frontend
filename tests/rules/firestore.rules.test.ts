@@ -25,11 +25,17 @@ import {
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
   setDoc,
   deleteDoc,
   serverTimestamp,
+  Timestamp,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
@@ -38,6 +44,11 @@ const STRANGER = "stranger-uid";
 const STORY = "story-1";
 const CHAT = "chat-1";
 
+// `firebase emulators:exec` sets this when the ports are not the defaults.
+const [host, port] = (
+  process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080"
+).split(":");
+
 let env: RulesTestEnvironment;
 
 beforeAll(async () => {
@@ -45,8 +56,8 @@ beforeAll(async () => {
     projectId: "rules-test",
     firestore: {
       rules: readFileSync(resolve(__dirname, "../../firestore.rules"), "utf8"),
-      host: "127.0.0.1",
-      port: 8080,
+      host,
+      port: Number(port),
     },
   });
 });
@@ -96,7 +107,11 @@ describe("the user document", () => {
     });
     const db = as(OWNER);
     await assertSucceeds(
-      setDoc(doc(db, "users", OWNER), { username: "renamed" }, { merge: true }),
+      setDoc(
+        doc(db, "users", OWNER),
+        { lastLogin: "2026-12-28T00:00:00.000Z" },
+        { merge: true },
+      ),
     );
     await assertFails(
       setDoc(
@@ -112,6 +127,64 @@ describe("the user document", () => {
     await assertFails(
       setDoc(doc(db, "users", OWNER), { indexUsage: 0 }, { merge: true }),
     );
+  });
+
+  const signup = {
+    email: "owner@example.com",
+    createdAt: "2026-12-28T00:00:00.000Z",
+    lastLogin: "2026-12-28T00:00:00.000Z",
+    isAnonymous: false,
+  };
+
+  it("allows the document signup writes, and writing it again", async () => {
+    const ref = doc(as(OWNER), "users", OWNER);
+    await assertSucceeds(setDoc(ref, signup));
+    await assertSucceeds(
+      setDoc(ref, { ...signup, lastLogin: "2026-12-29T00:00:00.000Z" }),
+    );
+  });
+
+  it("allows a sign-in to record the time when no document exists", async () => {
+    await assertSucceeds(
+      setDoc(
+        doc(as(OWNER), "users", OWNER),
+        { lastLogin: signup.lastLogin },
+        { merge: true },
+      ),
+    );
+  });
+
+  it("refuses creating the document with any server field", async () => {
+    const ref = doc(as(OWNER), "users", OWNER);
+    for (const extra of [
+      { aiUsage: -1e9, lastAiUsageDate: "2026-12-28" },
+      { coverUsage: 0 },
+      { bookSearchUsage: 0 },
+      { hasCustomAiProvider: true },
+      { isAdmin: true },
+      { somethingNew: "x" },
+    ]) {
+      await assertFails(setDoc(ref, { ...signup, ...extra }));
+    }
+  });
+
+  it("refuses adding a server field later", async () => {
+    const ref = doc(as(OWNER), "users", OWNER);
+    await assertSucceeds(setDoc(ref, signup));
+    for (const extra of [{ coverUsage: 0 }, { somethingNew: "x" }]) {
+      await assertFails(setDoc(ref, extra, { merge: true }));
+    }
+  });
+
+  it("refuses wrong types and oversized values", async () => {
+    const ref = doc(as(OWNER), "users", OWNER);
+    for (const bad of [
+      { email: "a".repeat(321) },
+      { lastLogin: { nested: true } },
+      { isAnonymous: "yes" },
+    ]) {
+      await assertFails(setDoc(ref, { ...signup, ...bad }));
+    }
   });
 
   it("refuses reading another user's document", async () => {
@@ -220,5 +293,88 @@ describe("AI suspensions", () => {
     );
     await assertFails(getDoc(doc(db, "aiSuspensionChanges", "c1")));
     await assertFails(getDoc(doc(db, "userBanChanges", "c1")));
+  });
+});
+
+describe("book club chat", () => {
+  const CLUB = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  const messages = (uid: string | null, club = CLUB) =>
+    collection(as(uid), "bookClubs", club, "messages");
+  const message = (id: string) => ({
+    id,
+    content: "hello",
+    senderId: OWNER,
+    timestamp: serverTimestamp(),
+  });
+
+  it("allows the messages the app sends", async () => {
+    await assertSucceeds(setDoc(doc(messages(OWNER), "m1"), message("m1")));
+    await assertSucceeds(
+      setDoc(doc(messages(OWNER), "m2"), {
+        ...message("m2"),
+        hasSpoiler: true,
+        spoilerChapterRange: { start: 2, end: 4 },
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(messages(OWNER), "m3"), {
+        ...message("m3"),
+        hasSpoiler: true,
+        spoilerChapterRange: { start: 2 },
+      }),
+    );
+  });
+
+  it("allows the app's query, signed in only", async () => {
+    const recent = (uid: string | null, count: number) =>
+      getDocs(query(messages(uid), orderBy("timestamp", "desc"), limit(count)));
+    await assertSucceeds(recent(STRANGER, 50));
+    await assertFails(recent(STRANGER, 51));
+    await assertFails(recent(null, 50));
+    await assertFails(getDocs(messages(STRANGER)));
+  });
+
+  it("refuses a message with the wrong shape", async () => {
+    const ref = doc(messages(OWNER), "m1");
+    const past = Timestamp.fromMillis(0);
+    for (const bad of [
+      { content: { text: "hello" } },
+      { content: "" },
+      { content: "a".repeat(2001) },
+      { timestamp: "now" },
+      { timestamp: past },
+      { senderId: STRANGER },
+      { id: "other" },
+      { sender: "Someone else" },
+      { hasSpoiler: "yes" },
+      { spoilerChapterRange: { start: 5, end: 1 } },
+      { spoilerChapterRange: "all" },
+    ]) {
+      await assertFails(setDoc(ref, { ...message("m1"), ...bad }));
+    }
+  });
+
+  it("refuses signed-out senders and invalid club ids", async () => {
+    await assertFails(setDoc(doc(messages(null), "m1"), message("m1")));
+    await assertFails(
+      setDoc(doc(messages(OWNER, "not-a-club"), "m1"), message("m1")),
+    );
+  });
+
+  it("refuses edits, and deletes by anyone but the sender", async () => {
+    const ref = doc(messages(OWNER), "m1");
+    await assertSucceeds(setDoc(ref, message("m1")));
+    await assertFails(setDoc(ref, { content: "changed" }, { merge: true }));
+    await assertFails(deleteDoc(doc(messages(STRANGER), "m1")));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it("refuses a banned sender, who cannot clear the ban", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "bannedUsers", OWNER), { at: 1 });
+    });
+    await assertFails(setDoc(doc(messages(OWNER), "m1"), message("m1")));
+    await assertFails(getDoc(doc(as(OWNER), "bannedUsers", OWNER)));
+    await assertFails(deleteDoc(doc(as(OWNER), "bannedUsers", OWNER)));
   });
 });

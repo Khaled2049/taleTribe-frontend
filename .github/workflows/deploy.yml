@@ -195,6 +195,8 @@ jobs:
           # refuse assistant runs on the next deploy without reverting code.
           ASSISTANT_API_ENABLED: ${{ vars.ASSISTANT_API_ENABLED || 'true' }}
           ASSISTANT_EDIT_PROPOSALS_ENABLED: ${{ vars.ASSISTANT_EDIT_PROPOSALS_ENABLED || 'true' }}
+          # Set the repository variable to false to stop paid cover images.
+          COVER_GENERATION_ENABLED: ${{ vars.COVER_GENERATION_ENABLED || 'true' }}
           RECOMMENDATION_SERVICE_URL: ${{ needs.configure.outputs.recommendation_url }}
           CREDIT_PROXY_URL: ${{ needs.configure.outputs.credit_proxy_url }}
           STORY_DATA_URL: ${{ secrets.VITE_STORY_DATA_URL }}
@@ -204,6 +206,7 @@ jobs:
             echo "AGENT_SERVICE_URL=$AGENT_SERVICE_URL"
             echo "ASSISTANT_API_ENABLED=$ASSISTANT_API_ENABLED"
             echo "ASSISTANT_EDIT_PROPOSALS_ENABLED=$ASSISTANT_EDIT_PROPOSALS_ENABLED"
+            echo "COVER_GENERATION_ENABLED=$COVER_GENERATION_ENABLED"
             echo "RECOMMENDATION_SERVICE_URL=$RECOMMENDATION_SERVICE_URL"
             echo "CREDIT_PROXY_URL=$CREDIT_PROXY_URL"
             echo "STORY_DATA_URL=$STORY_DATA_URL"

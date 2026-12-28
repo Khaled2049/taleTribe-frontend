@@ -3,7 +3,8 @@
  *
  * One generic helper drives every budget so they share the same atomic
  * read-modify-write and fail-closed semantics. Used for the AI quota
- * (chat/generation) — see consumePlatformDailyQuota in aiSettings.ts.
+ * (chat/generation, consumePlatformDailyQuota in aiSettings.ts), cover images
+ * (coverAccess.ts) and book search (searchBooks.ts).
  *
  * The indexing budget left with the Firestore write triggers; embedding is now
  * metered by the agents' outbox consumer against `indexing_usage` in story-data.
@@ -21,6 +22,29 @@ interface DailyBudgetSpec {
   dateField: string;
   /** Inclusive daily ceiling. */
   limit: number;
+}
+
+/**
+ * Units already used today. A missing counter or an earlier date is a fresh day.
+ * A counter that is not a whole number of zero or more cannot have come from
+ * this module, so it reads as null and the caller refuses the request.
+ */
+export function usedToday(
+  data: Record<string, unknown>,
+  spec: Pick<DailyBudgetSpec, "usageField" | "dateField">,
+  today: string,
+): number | null {
+  const usage = data[spec.usageField] ?? 0;
+  const date = data[spec.dateField] ?? "";
+  if (typeof date !== "string") return null;
+  if (typeof usage !== "number" || !Number.isInteger(usage) || usage < 0) return null;
+  return date === today ? usage : 0;
+}
+
+/** Reads a positive whole-number limit from the environment, or the default. */
+export function dailyLimit(raw: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isNaN(parsed) || parsed <= 0 ? fallback : parsed;
 }
 
 /**
@@ -42,13 +66,9 @@ export async function consumeDailyBudget(
     return await db.runTransaction(async (tx) => {
       const userSnap = await tx.get(userRef);
       const data = userSnap.data() || {};
-      const lastDate =
-        typeof data[spec.dateField] === "string" ? data[spec.dateField] : "";
-      const priorUsage =
-        typeof data[spec.usageField] === "number" ? data[spec.usageField] : 0;
-      const todayUsage = lastDate === today ? priorUsage : 0;
+      const todayUsage = usedToday(data, spec, today);
 
-      if (todayUsage >= spec.limit) {
+      if (todayUsage === null || todayUsage >= spec.limit) {
         return false;
       }
 
