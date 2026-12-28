@@ -6,6 +6,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { corsOptions } from "../infra/corsConfig";
 import { requireAuth } from "../infra/authService";
+import { checkCoverAccess } from "../domain/coverAccess";
 import Replicate from "replicate";
 
 const replicateApiToken = defineSecret("REPLICATE_API_TOKEN");
@@ -66,7 +67,7 @@ async function readableStreamToBase64(
  */
 export const generateCoverImage = onRequest(
   { secrets: [replicateApiToken], ...corsOptions },
-  requireAuth(async (req, res, _userId) => {
+  requireAuth(async (req, res, userId) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
       return;
@@ -92,6 +93,12 @@ export const generateCoverImage = onRequest(
 
       if (prompt.length > 500) {
         res.status(400).json({ error: "Prompt must be 500 characters or less" });
+        return;
+      }
+
+      const access = await checkCoverAccess(userId);
+      if (!access.allowed) {
+        res.status(access.status).json({ error: access.error });
         return;
       }
 
