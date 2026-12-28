@@ -55,9 +55,12 @@ const handleSetUserBan = requireAdmin(async (request, response, actorId, idToken
       await setStoryDataBan(change.uid, true, change.reason, actorId, idToken);
       await getAuth().updateUser(change.uid, { disabled: true });
       await getAuth().revokeRefreshTokens(change.uid);
+      // firestore.rules reads this: an ID token issued before the ban still works there for up to an hour.
+      await getFirestore().collection("bannedUsers").doc(change.uid).set({ at: FieldValue.serverTimestamp() });
     } else {
       await getAuth().updateUser(change.uid, { disabled: false });
       await setStoryDataBan(change.uid, false, null, actorId, idToken);
+      await getFirestore().collection("bannedUsers").doc(change.uid).delete();
     }
     await getFirestore().collection("userBanChanges").add({
       actorId,

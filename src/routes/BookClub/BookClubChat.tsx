@@ -18,10 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RATE_LIMITS } from "@/config/rateLimits";
 import { rateLimitService } from "@/services/RateLimitService";
-import {
-  useAuthorUsername,
-  useProfileNames,
-} from "@/hooks/queries/useUserQueries";
+import { useProfileNames } from "@/hooks/queries/useUserQueries";
 
 interface BookClubChatProps {
   clubId: string;
@@ -46,10 +43,6 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
   // Keyed by the sender set, so it resolves from cache whenever those profiles
   // were already fetched elsewhere on the page.
   const senderNames = useProfileNames(messages.map((m) => m.senderId));
-  const currentUsername = useAuthorUsername(
-    user.uid,
-    user.username || "Anonymous",
-  );
   const messagesRef = useRef<HTMLDivElement>(null);
   const maxMessageLength = RATE_LIMITS.MAX_MESSAGE_SIZE_CHARS;
 
@@ -73,10 +66,10 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
   }, [messages]);
 
   const getMessageSender = (message: IMessage) =>
-    senderNames.get(message.senderId) || message.sender || "Anonymous";
+    senderNames.get(message.senderId) || "Anonymous";
 
   // Shared send pipeline: length check → rate limit → write → increment count.
-  // Membership is enforced by Firestore rules; a denied write surfaces via catch.
+  // Firestore rules check the message shape and sender, not club membership.
   const submitMessage = async (message: IMessage): Promise<boolean> => {
     if (message.content.length > maxMessageLength) {
       setErrorMessage(
@@ -113,7 +106,6 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
 
     const sent = await submitMessage({
       content: newMessage.trim(),
-      sender: currentUsername,
       senderId: user.uid,
     });
 
@@ -134,7 +126,6 @@ const BookClubChat: React.FC<BookClubChatProps> = ({
 
     const sent = await submitMessage({
       content: spoilerContent.trim(),
-      sender: currentUsername,
       senderId: user.uid,
       hasSpoiler: true,
       spoilerChapterRange: {

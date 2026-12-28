@@ -51,23 +51,56 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Book club chat, until it moves to story-data. Rules cannot see club
+    // membership in PostgreSQL, so these keep chat to signed-in members of the
+    // site, with a fixed shape, a real sender and a server timestamp.
+    function isClubId(id) {
+      return id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    }
+    function notBanned() {
+      return !exists(/databases/$(database)/documents/bannedUsers/$(request.auth.uid));
+    }
+    function validSpoilerRange(range) {
+      return range is map
+        && range.keys().hasAll(['start'])
+        && range.keys().hasOnly(['start', 'end'])
+        && range.start is int && range.start >= 1 && range.start <= 100000
+        && (!('end' in range)
+            || (range.end is int && range.end >= range.start && range.end <= 100000));
+    }
+    function validMessage(messageId) {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'content', 'senderId', 'timestamp'])
+        && d.keys().hasOnly(['id', 'content', 'senderId', 'timestamp', 'hasSpoiler', 'spoilerChapterRange'])
+        && d.id == messageId
+        && d.senderId == request.auth.uid
+        && d.timestamp == request.time
+        && d.content is string
+        && d.content.size() > 0 && d.content.size() <= 2000
+        && (!('hasSpoiler' in d) || d.hasSpoiler is bool)
+        && (!('spoilerChapterRange' in d) || validSpoilerRange(d.spoilerChapterRange));
+    }
+
     match /bookClubs/{clubId} {
-      allow read: if true;
-      // Club records and member progress are canonical in story-data/PostgreSQL.
-      // This document remains only as the parent for the temporary Firebase chat.
-      allow create, update, delete: if false;
+      // Club records live in story-data. This is only the parent path of chat.
+      allow read, write: if false;
 
       match /messages/{messageId} {
-        allow read: if true;
-        // Chat is the temporary Firebase-only portion of book clubs. Membership
-        // now lives in PostgreSQL, so this rule can only retain sender identity;
-        // membership enforcement returns when chat moves to story-data.
-        allow create: if request.auth != null &&
-          request.resource.data.senderId == request.auth.uid &&
-          request.resource.data.content.size() <= 10000;
-        allow delete: if request.auth != null &&
-          resource.data.senderId == request.auth.uid;
+        allow get: if request.auth != null && isClubId(clubId);
+        allow list: if request.auth != null && isClubId(clubId)
+          && request.query.limit <= 50;
+        allow create: if request.auth != null && isClubId(clubId)
+          && notBanned()
+          && validMessage(messageId);
+        allow update: if false;
+        allow delete: if request.auth != null
+          && resource.data.senderId == request.auth.uid;
       }
+    }
+
+    // Written by the setUserBan Function only, and read by notBanned() above.
+    match /bannedUsers/{uid} {
+      allow read, write: if false;
     }
 
     // Client-side daily/hourly counters. Only two features still use them —
@@ -97,31 +130,30 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // block sensitive fields on create — Cloud Functions set these via Admin SDK, never the client.
-      allow create: if request.auth != null &&
-        request.auth.uid == userId &&
-        !('hasCustomAiProvider' in request.resource.data) &&
-        !('aiSettings' in request.resource.data) &&
-        !('role' in request.resource.data) &&
-        !('isAdmin' in request.resource.data);
-      allow read: if request.auth != null && request.auth.uid == userId;
+      // An allowlist: these four fields are all the browser writes. Everything
+      // else on this document (AI settings, quota counters) belongs to Cloud
+      // Functions through the Admin SDK, which bypasses these rules, so a new
+      // server field is protected without a change here.
+      function clientFields() {
+        return ['email', 'createdAt', 'lastLogin', 'isAnonymous'];
+      }
+      function shortString(d, field, max) {
+        return !(field in d) || (d[field] is string && d[field].size() <= max);
+      }
+      function validClientFields(d) {
+        return shortString(d, 'email', 320)
+          && shortString(d, 'createdAt', 40)
+          && shortString(d, 'lastLogin', 40)
+          && (!('isAnonymous' in d) || d.isAnonymous is bool);
+      }
 
-      // Blocks the sensitive BYOK/admin fields (to prevent self-elevating
-      // hasCustomAiProvider to bypass AI quotas) and every quota counter. The
-      // counters are maintained solely by the Admin SDK — consumeDailyBudget
-      // (usageBudget.ts) for the aiUsage/indexUsage pairs — and no client code
-      // writes them. Leaving one writable lets a user reset their own ceiling:
-      // zeroing indexUsage/lastIndexUsageDate buys unlimited embedding passes.
-      //
-      // The follow graph is no longer here; it is `user_follows` in
-      // story-data, reached through /v1/profiles/{id}/follow.
-      allow update: if request.auth != null &&
-        userId == request.auth.uid &&
-        !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['hasCustomAiProvider', 'aiSettings', 'role', 'isAdmin',
-                   'aiUsage', 'lastAiUsageDate',
-                   'indexUsage', 'lastIndexUsageDate', 'storyCount',
-                   'faucetUsage', 'lastFaucetDate']);
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(clientFields())
+        && validClientFields(request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(clientFields())
+        && validClientFields(request.resource.data);
 
       // Daily storage upload counters — written only by Cloud Functions (Admin SDK).
       match /_storageQuota/{dayKey} {
