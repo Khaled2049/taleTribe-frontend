@@ -89,7 +89,7 @@ const STEPS: WalkthroughStep[] = [
     heading: "The winner is paid",
     body: "The result is published along with the full standings, and the prize lands in the winner's balance.",
     money:
-      "The whole pool goes to first place — entry fees are revenue and never add to it, splitting instead between the host and the platform. If nobody voted, there is no winner and the pool goes back to the host; entry fees are still split between the host and the platform. A SHA-256 digest of the results is published next to them, so anyone can recompute it and check the result was not edited after the fact.",
+      "The whole pool goes to first place — entry fees are revenue and never add to it, splitting instead between the host and the platform. If nobody voted, there is no winner and the pool goes back to the host, and every entry fee goes back to whoever paid it. A SHA-256 digest of the results is published next to them, so anyone can recompute it and check the result was not edited after the fact.",
   },
 ];
 
