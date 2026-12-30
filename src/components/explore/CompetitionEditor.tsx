@@ -416,7 +416,7 @@ const CompetitionEditor: React.FC = () => {
               />
               <p className={hint}>
                 {entryFeeMinor
-                  ? `Held in escrow until settlement. The platform takes ${formatFeeBps(feeBps)} and you keep the rest — it does not increase the prize.`
+                  ? `Held in escrow until settlement. The platform takes ${formatFeeBps(feeBps)} and you keep the rest — it does not increase the prize. If nobody votes, every fee is refunded.`
                   : "Blank means free to enter."}
               </p>
             </div>
