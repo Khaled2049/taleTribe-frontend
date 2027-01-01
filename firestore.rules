@@ -22,6 +22,9 @@ service cloud.firestore {
       // enforce linkSentCount == 0 on create — prevent injecting a pre-incremented counter.
       allow create: if request.auth == null
                     && request.resource.data.email == email
+                    // Token emails are lowercase, so the update rule below
+                    // could never match any other spelling.
+                    && email == email.lower()
                     && request.resource.data.status == "pending"
                     && request.resource.data.linkSentCount == 0
                     && request.resource.data.keys().hasAll(["email", "status", "requestedAt", "linkSentCount"]);

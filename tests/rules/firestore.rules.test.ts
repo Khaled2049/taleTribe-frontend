@@ -378,3 +378,32 @@ describe("book club chat", () => {
     await assertFails(deleteDoc(doc(as(OWNER), "bannedUsers", OWNER)));
   });
 });
+
+describe("invites", () => {
+  const request = (email: string) => ({
+    email,
+    status: "pending",
+    requestedAt: serverTimestamp(),
+    linkSentCount: 0,
+  });
+
+  it("accepts a signed-out request for a lowercase email only", async () => {
+    const db = env.unauthenticatedContext().firestore();
+    await assertSucceeds(
+      setDoc(doc(db, "invites", "ada@example.com"), request("ada@example.com")),
+    );
+    await assertFails(
+      setDoc(doc(db, "invites", "Bea@example.com"), request("Bea@example.com")),
+    );
+  });
+
+  it("cannot be created as approved", async () => {
+    const db = env.unauthenticatedContext().firestore();
+    await assertFails(
+      setDoc(doc(db, "invites", "ada@example.com"), {
+        ...request("ada@example.com"),
+        status: "approved",
+      }),
+    );
+  });
+});

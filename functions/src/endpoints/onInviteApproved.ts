@@ -4,6 +4,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import * as nodemailer from "nodemailer";
 import * as logger from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
+import { ensureInvitedAccount } from "../infra/invitedAccount";
 
 // Define configuration parameters
 const smtpHost = "email-smtp.us-east-1.amazonaws.com";
@@ -26,7 +27,8 @@ interface InviteData {
 
 /**
  * Firestore trigger that fires when an invite document is updated.
- * When status changes to "approved", sends a magic link email.
+ * When status changes to "approved", creates the member account and sends a
+ * magic link email. The browser never creates an account.
  */
 export const onInviteApproved = onDocumentUpdated(
   {
@@ -75,6 +77,8 @@ export const onInviteApproved = onDocumentUpdated(
         url: redirectUrl,
         handleCodeInApp: true,
       };
+
+      await ensureInvitedAccount(getAuth(), email);
 
       const magicLink = await getAuth().generateSignInWithEmailLink(
         email,

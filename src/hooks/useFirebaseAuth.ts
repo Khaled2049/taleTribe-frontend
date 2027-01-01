@@ -79,8 +79,10 @@ export const useFirebaseAuth = () => {
    * Returns success status and any error message.
    */
   const requestInvite = async (
-    email: string,
+    rawEmail: string,
   ): Promise<{ success: boolean; message?: string }> => {
+    // Firebase Auth stores emails in lowercase, and the rules compare the two.
+    const email = rawEmail.trim().toLowerCase();
     try {
       // Check if invite already exists
       const inviteRef = doc(firestore, "invites", email);
@@ -140,12 +142,13 @@ export const useFirebaseAuth = () => {
    * This is called after the user clicks the magic link in their email.
    */
   const completeMagicLinkSignup = async (
-    email: string,
+    rawEmail: string,
     username: string,
     password: string,
     profile?: SignupProfile,
     walletAddress?: string,
   ): Promise<{ success: boolean; message?: string }> => {
+    const email = rawEmail.trim().toLowerCase();
     try {
       const link = window.location.href;
 
